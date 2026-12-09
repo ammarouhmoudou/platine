@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="app.classic"
+    android:versionCode="1"
+    android:versionName="0.1">
+
+    <!-- The Innioasis Y1 runs Android 4.2.2 (API 17). Targeting 17 keeps the old permission model
+         (granted at install) and the old fullscreen behaviour, which is what we want. -->
+    <uses-sdk android:minSdkVersion="17" android:targetSdkVersion="17" />
+
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application
+        android:label="Platine"
+        android:icon="@drawable/ic_launcher"
+        android:theme="@style/Theme.Classic"
+        android:allowBackup="false"
+        android:hardwareAccelerated="true">
+
+        <!-- The view draws everything itself in a fixed 480x360 frame, so no configuration change needs a new
+             Activity (configChanges below): a new one would stop the music and forget the queue. -->
+
+        <!-- HOME + DEFAULT makes this a launcher the system can pick as the home screen.
+             LAUNCHER keeps it visible in the stock menu until it is the default. -->
+        <activity
+            android:name=".MainActivity"
+            android:label="Platine"
+            android:screenOrientation="landscape"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Play / pause, next and previous with the screen off: Android sends them here, not to the Activity. -->
+        <receiver android:name=".MediaButtons">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
