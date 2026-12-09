@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- Platine mark (option B, chosen 3 Dec 2026): click-wheel ring 16px, centre button r18, one notch at half past five (165 deg clockwise from 12). Colour = currentColor. -->
+  <defs>
+    <mask id="notch" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200">
+      <rect width="200" height="200" fill="#fff"/>
+      <rect x="-3.5" y="-98" width="7" height="50" fill="#000" transform="translate(100 100) rotate(165)"/>
+    </mask>
+  </defs>
+  <circle cx="100" cy="100" r="76" fill="none" stroke="currentColor" stroke-width="16" mask="url(#notch)"/>
+  <circle cx="100" cy="100" r="18" fill="currentColor"/>
+</svg>
