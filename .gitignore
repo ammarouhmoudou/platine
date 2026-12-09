@@ -1,0 +1,24 @@
+# build output and local tools state
+build/
+.emulator/
+backup/
+*.class
+*.apk
+
+# signing key: build.ps1 makes a fresh debug key when this is missing
+debug.keystore
+*.keystore
+*.jks
+
+# music and covers never belong here
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.wav
+*.tsv
+
+# firmware / ROM images
+*.img
+*.bin
+rom.zip
