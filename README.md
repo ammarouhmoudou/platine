@@ -1,16 +1,40 @@
-# platine
+<div align="center">
 
-A from-scratch launcher for the **Innioasis Y1** music player: click wheel, 480x360 screen, Android 4.2.2.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-noir.svg">
+  <img src="docs/brand/banner-blanc.svg" alt="platine: a click-wheel launcher for the Innioasis Y1" width="820">
+</picture>
 
-**Status: v0.1.** Verified in the desktop emulator, not yet tested on a real Y1.
+<br><br>
+
+<img alt="version 0.1" src="https://img.shields.io/badge/version-0.1-0d0d0d?style=flat-square&labelColor=f2efe8">
+<img alt="Android 4.2, API 17" src="https://img.shields.io/badge/android-4.2%20%C2%B7%20API%2017-0d0d0d?style=flat-square&labelColor=f2efe8">
+<img alt="APK about 80 KB" src="https://img.shields.io/badge/apk-~80%20KB-0d0d0d?style=flat-square&labelColor=f2efe8">
+<img alt="no Gradle, no frameworks" src="https://img.shields.io/badge/build-no%20Gradle-0d0d0d?style=flat-square&labelColor=f2efe8">
+<a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0d0d0d?style=flat-square&labelColor=f2efe8"></a>
+
+<br>
+
+[What it does](#what-it-does) · [Try it on a PC](#run-it-on-a-pc-no-player-needed) · [Build](#build-the-apk) · [Install](#install-on-a-y1) · [How it's made](#how-its-made) · [Status](#status)
+
+</div>
+
+<br>
+
+**Platine** is a from-scratch launcher for the **Innioasis Y1** music player: click wheel, 480x360 screen, Android 4.2.2.
 
 No frameworks, no Android widgets: every screen is drawn by hand on one canvas, in two looks.
 **Noir** (black) and **Blanc** (white) share every size and rule and differ only in four colours.
 
+> **Status: v0.1.** Verified in the desktop emulator, not yet tested on a real Y1.
+
+<div align="center">
+
 ![Platine in Noir (top) and Blanc (bottom): main menu and Now Playing](docs/screenshots/hero.png)
 
-The screenshots use the built-in demo library: example album titles with abstract shapes for covers.
-On a real player the covers come from your own music files.
+<sub>Screenshots use the built-in demo library: example album titles with abstract shapes for covers.<br>On a real player the covers come from your own music files.</sub>
+
+</div>
 
 ## What it does
 
@@ -23,17 +47,24 @@ On a real player the covers come from your own music files.
 - **Settings**: Noir / Blanc, show or hide main-menu and music-menu rows, backlight, brightness, clicker, reset.
 - No clock anywhere, on purpose: setting the time on the Y1 is a chore, so it would mostly be wrong.
 
+## Screens
+
+<div align="center">
+
 | | Noir | Blanc |
-|---|---|---|
-| Boot | ![](docs/screenshots/noir-boot.png) | ![](docs/screenshots/blanc-boot.png) |
-| Album Flow | ![](docs/screenshots/noir-album-flow.png) | ![](docs/screenshots/blanc-album-flow.png) |
-| Radio | ![](docs/screenshots/noir-radio-tuner.png) | ![](docs/screenshots/blanc-radio-tuner.png) |
-| Stations | ![](docs/screenshots/noir-stations.png) | ![](docs/screenshots/blanc-stations.png) |
-| Settings | ![](docs/screenshots/noir-settings.png) | ![](docs/screenshots/blanc-settings.png) |
+|:--|:-:|:-:|
+| **Boot** | <img src="docs/screenshots/noir-boot.png" width="300" alt="Boot, Noir"> | <img src="docs/screenshots/blanc-boot.png" width="300" alt="Boot, Blanc"> |
+| **Album Flow** | <img src="docs/screenshots/noir-album-flow.png" width="300" alt="Album Flow, Noir"> | <img src="docs/screenshots/blanc-album-flow.png" width="300" alt="Album Flow, Blanc"> |
+| **Radio** | <img src="docs/screenshots/noir-radio-tuner.png" width="300" alt="Radio, Noir"> | <img src="docs/screenshots/blanc-radio-tuner.png" width="300" alt="Radio, Blanc"> |
+| **Stations** | <img src="docs/screenshots/noir-stations.png" width="300" alt="Stations, Noir"> | <img src="docs/screenshots/blanc-stations.png" width="300" alt="Stations, Blanc"> |
+| **Settings** | <img src="docs/screenshots/noir-settings.png" width="300" alt="Settings, Noir"> | <img src="docs/screenshots/blanc-settings.png" width="300" alt="Settings, Blanc"> |
+
+</div>
 
 ## Run it on a PC (no player needed)
 
 The same Java code runs on the desktop against small stand-ins for Android's drawing classes (`preview/shim`).
+It only needs a JDK 17 unpacked at `..\tools\jdk17\<jdk folder>\` (no Android SDK).
 
 ```powershell
 .\emulator.ps1      # then open http://127.0.0.1:8794/
@@ -62,6 +93,7 @@ Windows + PowerShell, no Gradle. `build.ps1` expects the tools next to this fold
 .\build.ps1         # aapt2 -> javac -> d8 (--min-api 17) -> zipalign -> apksigner  =>  build\Classic.apk
 ```
 
+The code still carries the working name, Classic: package `app.classic`, `Classic.apk`.
 It signs with a debug key it creates on first run. `check.ps1 -Out <folder>` only compiles, for both targets.
 
 ## Install on a Y1
@@ -112,9 +144,15 @@ The radio uses example stations: driving the Y1's FM chip from an app is not don
 - **15 Nov 2026**: plan revised after finding out that stock firmware has ADB switched off and that old images must not be flashed on newer players.
 - **2-3 Dec 2026**: art direction settled on two looks, Noir and Blanc, built into the app; desktop previews and the browser emulator.
 - **3 Dec 2026**: real playback in the emulator, every menu row reachable, clock removed, renamed **Platine** with its own ring logo and spinning boot.
-- **9 Dec 2026**: v0.1 published.
+- **9 Dec 2026**: v0.1 published. The code was split into logical commits at publication, so every commit carries that date.
 
 ## License
 
 [MIT](LICENSE) © 2026 Ammar Ouhmoudou.
-Not affiliated with Innioasis or with any other brand. Album titles in the demo library are only example data.
+
+<div align="center">
+<br>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/mark-noir.svg"><img src="docs/brand/mark-blanc.svg" width="28" alt=""></picture>
+<br>
+<sub>Not affiliated with Innioasis or with any other brand. Album titles in the demo library are only example data.</sub>
+</div>
