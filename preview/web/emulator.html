@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platine emulator</title>
+<style>
+  :root { --page:#d6d6d2; --shell:#e9e9e5; --edge:#c8c8c6; --wheel:#f7f7f4; --btn:#e9e9e5; --label:#5a5a5a; --text:#0a0a0a; }
+  body[data-theme=Noir] { --page:#0a0a0a; --shell:#161616; --edge:#2a2a2a; --wheel:#202020; --btn:#161616; --label:#a8a8a8; --text:#ededed; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { background:var(--page); color:var(--text); font:14px/1.4 "Segoe UI", Inter, Roboto, Arial, sans-serif;
+         display:flex; align-items:center; justify-content:center; gap:40px; overflow:hidden; transition:background .2s; }
+  #fit { transform-origin:center; }
+  .device { width:544px; padding:32px 32px 40px; border-radius:44px; background:var(--shell); border:1px solid var(--edge);
+            display:flex; flex-direction:column; align-items:center; gap:36px; user-select:none; touch-action:none; }
+  .glass { padding:6px; border-radius:6px; background:#0b0b0d; }
+  canvas { display:block; width:480px; height:360px; border-radius:2px; transition:filter .25s; }
+  canvas.px { image-rendering:pixelated; }
+  .wheel { position:relative; width:300px; height:300px; border-radius:50%; background:var(--wheel); border:1px solid var(--edge); cursor:grab; }
+  .wheel:active { cursor:grabbing; }
+  .lab { position:absolute; color:var(--label); font-weight:700; font-size:13px; letter-spacing:1.4px; pointer-events:none; }
+  .lab.menu { top:22px; left:0; right:0; text-align:center; }
+  .lab.play { bottom:20px; left:0; right:0; text-align:center; }
+  .lab.prev { left:22px; top:50%; transform:translateY(-50%); }
+  .lab.next { right:22px; top:50%; transform:translateY(-50%); }
+  .center { position:absolute; left:50%; top:50%; width:112px; height:112px; margin:-56px 0 0 -56px; border-radius:50%;
+            background:var(--btn); border:1px solid var(--edge); cursor:pointer; }
+  .center.down, .wheel.flash { filter:brightness(.92); }
+  body[data-theme=Noir] .center.down, body[data-theme=Noir] .wheel.flash { filter:brightness(1.35); }
+  aside { width:240px; color:var(--label); }
+  aside h1 { margin:0 0 4px; font-size:18px; color:var(--text); }
+  aside p { margin:0 0 16px; }
+  kbd { display:inline-block; min-width:22px; padding:0 5px; border:1px solid var(--edge); border-radius:4px; font:12px/20px inherit; text-align:center; color:var(--text); }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; margin:0 0 18px; }
+  dd { margin:0; }
+  button { font:inherit; color:var(--text); background:var(--shell); border:1px solid var(--edge); border-radius:6px; padding:6px 12px; cursor:pointer; margin:0 6px 6px 0; }
+  #status { font-size:12px; margin-top:10px; }
+  #sound { display:inline-block; margin-top:10px; padding:4px 10px; border:1px solid var(--text); border-radius:6px;
+           background:var(--shell); color:var(--text); font-size:13px; font-weight:600; }
+  #sound[hidden] { display:none; }
+  /* narrow window: the help goes, the sound hint stays (under the device) */
+  @media (max-width: 900px) {
+    aside { position:fixed; left:0; right:0; bottom:8px; width:auto; text-align:center; pointer-events:none; }
+    aside > :not(#sound) { display:none; }
+  }
+</style>
+</head>
+<body data-theme="Blanc">
+<div id="fit">
+  <div class="device">
+    <div class="glass"><canvas id="screen" width="960" height="720"></canvas></div>
+    <div class="wheel" id="wheel">
+      <span class="lab menu">MENU</span>
+      <span class="lab prev">&#9664;&#9664;</span>
+      <span class="lab next">&#9654;&#9654;</span>
+      <span class="lab play">&#9654;&#8201;&#10074;&#10074;</span>
+      <div class="center" id="center"></div>
+    </div>
+  </div>
+</div>
+<aside>
+  <h1>Platine emulator</h1>
+  <p>The app's real drawing code, run on the PC. Drag around the wheel to scroll. Songs from the music folder play here, in this page.</p>
+  <dl>
+    <dt><kbd>&uarr;</kbd> <kbd>&darr;</kbd></dt><dd>scroll (or mouse wheel)</dd>
+    <dt><kbd>Enter</kbd></dt><dd>centre &middot; hold &frac12; s = hold</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Menu (back)</dd>
+    <dt><kbd>Space</kbd></dt><dd>play / pause</dd>
+    <dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd>previous / next</dd>
+    <dt>Media keys</dt><dd>play / pause, previous, next (the keyboard's or the headphones')</dd>
+  </dl>
+  <button id="reboot">Restart</button><button id="pixels">Pixels: smooth</button>
+  <div id="status">Connecting&hellip;</div>
+  <div id="sound" hidden></div>
+</aside>
+<script>
+const cv = document.getElementById('screen'), ctx = cv.getContext('2d');
+const wheel = document.getElementById('wheel'), center = document.getElementById('center');
+const statusEl = document.getElementById('status');
+let scale = 2, force = true, queue = Promise.resolve();
+// This page's name. Two tabs can be open: the server sends each one its pictures, and lets one of them sound.
+const me = Math.random().toString(36).slice(2, 12) || 'page';
+let have = -1;                                   // the picture on the canvas (the server's X-Frame); -1 = none
+
+// ---- input: sent in order, one request each; the reply already says what the sound has to do ----
+function send(k) { queue = queue.then(() => fetch('/key?k=' + k + '&pg=' + me)).then(r => command(r.headers.get('X-Audio'))).catch(() => {}); }
+
+// centre: act on release; held for half a second = "hold" (same rule as MainActivity)
+let holdTimer = null, held = false;
+function centreDown() {
+  if (holdTimer !== null) return;
+  held = false; center.classList.add('down');
+  holdTimer = setTimeout(() => { held = true; send('hold'); }, 500);
+}
+function centreUp() {
+  if (holdTimer === null) return;
+  clearTimeout(holdTimer); holdTimer = null; center.classList.remove('down');
+  if (!held) send('select');
+}
+center.addEventListener('pointerdown', e => { e.stopPropagation(); center.setPointerCapture(e.pointerId); centreDown(); });
+center.addEventListener('pointerup', e => { e.stopPropagation(); centreUp(); });
+center.addEventListener('pointercancel', () => { clearTimeout(holdTimer); holdTimer = null; center.classList.remove('down'); });
+
+// ring: dragging turns it (one step per 15 degrees, clockwise = down); a tap presses the zone under it
+const STEP = 15;
+let drag = null;
+function angle(e) {
+  const r = wheel.getBoundingClientRect();
+  return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+}
+wheel.addEventListener('pointerdown', e => {
+  wheel.setPointerCapture(e.pointerId);
+  const a = angle(e);
+  drag = { last: a, start: a, acc: 0, moved: 0 };
+});
+wheel.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const a = angle(e);
+  let d = a - drag.last;
+  if (d > 180) d -= 360; else if (d < -180) d += 360;
+  drag.last = a; drag.acc += d; drag.moved += Math.abs(d);
+  while (drag.acc >= STEP) { send('down'); drag.acc -= STEP; }
+  while (drag.acc <= -STEP) { send('up'); drag.acc += STEP; }
+});
+wheel.addEventListener('pointerup', () => {
+  if (drag && drag.moved < 6) {
+    const a = drag.start;
+    const zone = a >= -135 && a < -45 ? 'back' : a >= 45 && a < 135 ? 'play' : (a >= -45 && a < 45) ? 'next' : 'prev';
+    wheel.classList.add('flash'); setTimeout(() => wheel.classList.remove('flash'), 120);
+    send(zone);
+  }
+  drag = null;
+});
+wheel.addEventListener('pointercancel', () => { drag = null; });
+
+let wheelAcc = 0;
+document.addEventListener('wheel', e => {
+  e.preventDefault();
+  wheelAcc += e.deltaY;
+  while (wheelAcc >= 40) { send('down'); wheelAcc -= 40; }
+  while (wheelAcc <= -40) { send('up'); wheelAcc += 40; }
+}, { passive: false });
+
+const KEYS = { ArrowUp: 'up', ArrowDown: 'down', Escape: 'back', Backspace: 'back', ' ': 'play', ArrowLeft: 'prev', ArrowRight: 'next' };
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) centreDown(); return; }
+  const k = KEYS[e.key];
+  if (k) { e.preventDefault(); if (!(e.repeat && k !== 'up' && k !== 'down')) send(k); }   // a held key repeats for the wheel only, as on the device
+});
+document.addEventListener('keyup', e => { if (e.key === 'Enter') centreUp(); });
+
+document.getElementById('reboot').onclick = e => { e.target.blur(); send('reboot'); };
+document.getElementById('pixels').onclick = e => {
+  e.target.blur();
+  scale = scale === 2 ? 1 : 2;
+  cv.width = 480 * scale; cv.height = 360 * scale;
+  cv.classList.toggle('px', scale === 1);
+  e.target.textContent = scale === 2 ? 'Pixels: smooth' : 'Pixels: 1:1 (Y1)';
+  force = true;
+};
+
+// ---- sound ----
+// The server decides, this page obeys: every reply (frame, key, report) carries the order in its X-Audio header,
+//   i run of the server, r revision (older replies are dropped), n file number (-1 none), g load number,
+//   p play, sg + s seek number and target (ms), v volume 0-100, b brightness, c wheel ticks, t position now (ms),
+//   o the page that has the sound: with two tabs open the song would be heard twice.
+// One audio element plays /audio/<n>; report() tells the server where it is so the screen can show the time.
+const audio = new Audio();
+audio.preload = 'auto';
+const soundEl = document.getElementById('sound');
+let srv = null, st = null;                       // the server run, and the order last carried out
+let newest = -1;                                 // highest r heard from this run, whoever has the sound
+let wantPlay = false, blocked = false, failed = false, pendingSeek = null, lastReport = '';
+
+function hint(s) { soundEl.textContent = s; soundEl.hidden = !s; }
+
+function start() {
+  const p = audio.play(), g = st.g;
+  if (!p) return;
+  p.then(() => { blocked = false; if (!failed) hint(''); }, e => {
+    if (!st || g !== st.g) return;               // about a song that is already gone
+    if (e.name === 'NotAllowedError') { blocked = true; hint('Click to enable sound'); }   // the browser wants a click first
+    else if (e.name === 'NotSupportedError') fail();
+  });
+}
+
+function fail() {
+  failed = true; lastReport = '';
+  hint('The browser cannot play this file');
+  report();
+}
+
+// before the file's header is in, the jump has to wait
+function seek(sec) {
+  if (audio.readyState >= 1) { pendingSeek = null; audio.currentTime = sec; }
+  else pendingSeek = sec;
+}
+
+function command(h) {
+  if (!h) return;
+  const q = new URLSearchParams(h), num = k => +q.get(k);
+  if (q.get('i') !== srv) { srv = q.get('i'); st = null; newest = -1; have = -1; }   // another run numbers its pictures anew
+  if (num('r') < newest) return;                 // a reply that arrived late (it may name the previous owner)
+  newest = num('r');
+  const fresh = st === null;                     // page just opened, or the server restarted
+  if (fresh) st = { r: -1, n: -1, g: -1, sg: -1, p: false, c: num('c') };
+  if (num('r') <= st.r) return;                  // nothing new, or a reply that arrived late
+  st.r = num('r');
+
+  const b = num('b');
+  cv.style.filter = b >= 100 ? '' : 'brightness(' + (0.25 + 0.0075 * b).toFixed(3) + ')';   // 10 % stays readable, like a backlight
+  if (q.get('o') !== me) {
+    // Another tab has the sound: stay silent and forget the order, so that if this page gets the sound later
+    // (a key pressed here, or the other tab closed) it joins the song where it is, like a page just opened.
+    if (audio.hasAttribute('src')) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    st = null; wantPlay = false; blocked = false; failed = false; pendingSeek = null; lastReport = '';
+    hint(num('n') >= 0 ? 'Sound is playing in another tab' : '');
+    return;
+  }
+  audio.volume = Math.max(0, Math.min(1, num('v') / 100));
+  if (num('c') > st.c) tick(Math.min(3, num('c') - st.c));
+  st.c = num('c');
+
+  const p = q.get('p') === '1';
+  let loaded = false, jumped = false;
+  if (num('g') !== st.g) {
+    st.g = num('g'); st.n = num('n'); st.sg = num('sg');
+    pendingSeek = null; failed = false; lastReport = ''; hint('');
+    if (st.n < 0) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    else {
+      audio.src = '/audio/' + st.n;
+      const at = fresh ? num('t') : num('s');    // a page opened mid-song joins where the song is
+      if (at > 0) seek(at / 1000);
+      loaded = true;
+    }
+  } else if (num('sg') !== st.sg) {
+    st.sg = num('sg');
+    if (st.n >= 0) { seek(num('s') / 1000); jumped = true; }
+  }
+  wantPlay = p && st.n >= 0;
+  if (loaded || p !== st.p) {
+    if (wantPlay) start(); else if (st.n >= 0) audio.pause();
+  } else if (jumped && wantPlay && audio.paused && !blocked) {
+    start();                                     // a jump back from the very end of the song
+  }
+  st.p = p;
+  if (!wantPlay && !failed) hint('');
+}
+
+function report() {
+  if (!st || st.n < 0) return;
+  const pos = pendingSeek !== null ? pendingSeek : audio.currentTime;
+  const dur = isFinite(audio.duration) ? audio.duration : 0;
+  const moving = !audio.paused && !audio.ended && !audio.seeking && audio.readyState >= 3;
+  const u = 'pg=' + me + '&i=' + srv + '&g=' + st.g + '&sg=' + st.sg + '&pos=' + Math.round(pos * 1000) + '&dur=' + Math.round(dur * 1000)
+          + '&play=' + (moving ? 1 : 0) + (audio.ended ? '&ended=1' : '') + (failed ? '&err=1' : '');
+  if (!moving && u === lastReport) return;       // standing still: said once is enough
+  lastReport = u;
+  fetch('/report?' + u).then(r => command(r.headers.get('X-Audio'))).catch(() => {});
+}
+setInterval(report, 250);
+for (const ev of ['ended', 'playing', 'pause', 'waiting', 'seeked', 'durationchange']) audio.addEventListener(ev, () => report());
+audio.addEventListener('loadedmetadata', () => {
+  if (pendingSeek !== null) { const t = pendingSeek; pendingSeek = null; audio.currentTime = t; }
+  report();
+});
+audio.addEventListener('error', () => { if (st && st.n >= 0 && audio.error) fail(); });
+
+// wheel tick: a few milliseconds of fading noise. Browsers only open the sound output after a click or a key.
+let actx = null, tickBuf = null;
+function tick(times) {
+  if (!actx || actx.state !== 'running') return;
+  for (let i = 0; i < times; i++) {
+    const src = actx.createBufferSource(), gain = actx.createGain();
+    src.buffer = tickBuf; gain.gain.value = 0.3;
+    src.connect(gain); gain.connect(actx.destination);
+    src.start(actx.currentTime + i * 0.03);
+  }
+}
+function gesture() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!actx && Ctx) {
+    actx = new Ctx();
+    const n = Math.floor(actx.sampleRate * 0.006);
+    tickBuf = actx.createBuffer(1, n, actx.sampleRate);
+    const d = tickBuf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+  }
+  if (actx && actx.state === 'suspended') actx.resume();
+  if (st && blocked && wantPlay && audio.paused) start();   // the click the browser was waiting for
+}
+for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, gesture, true);
+
+// media keys: without these the browser would pause the audio element behind the player's back
+if ('mediaSession' in navigator) {
+  const keys = { play: 'resume', pause: 'pause', nexttrack: 'next', previoustrack: 'prev' };
+  for (const k in keys) { try { navigator.mediaSession.setActionHandler(k, () => send(keys[k])); } catch (e) { } }
+}
+
+// ---- frames: fetch as fast as the screen changes, idle-poll otherwise ----
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function loop() {
+  for (;;) {
+    try {
+      const sent = scale;
+      const r = await fetch('/frame?scale=' + sent + '&pg=' + me + '&have=' + have + (force ? '&force=1' : ''));
+      force = false;
+      statusEl.textContent = 'Connected to the emulator server';
+      command(r.headers.get('X-Audio'));
+      if (r.status === 200) {
+        const theme = r.headers.get('X-Theme');
+        if (theme) document.body.dataset.theme = theme;
+        const bmp = await createImageBitmap(await r.blob());
+        ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+        // only now is it on the canvas; a picture asked for at the other pixel size is drawn, then asked again
+        if (sent === scale) have = +r.headers.get('X-Frame');
+        await Promise.race([new Promise(requestAnimationFrame), sleep(20)]);   // rAF pauses in hidden tabs
+      } else {
+        // next frame of the display, or 40 ms if rAF is paused (hidden tab); timers alone get throttled hard
+        await Promise.race([new Promise(requestAnimationFrame), sleep(40)]);
+      }
+    } catch (err) {
+      statusEl.textContent = 'Emulator server stopped. Run .\\emulator.ps1';
+      force = true; have = -1;
+      audio.pause(); st = null; srv = null; newest = -1; wantPlay = false;   // the player is off: when it is back, start from what it says
+      await sleep(1000);
+    }
+  }
+}
+loop();
+
+// keep the whole device in view
+function fit() {
+  const el = document.getElementById('fit'), d = el.firstElementChild;
+  const s = Math.min(1, (innerHeight - 32) / d.offsetHeight, (innerWidth - (innerWidth > 900 ? 320 : 24)) / d.offsetWidth);
+  el.style.transform = 'scale(' + s + ')';
+  el.style.margin = (-(1 - s) * d.offsetHeight / 2) + 'px ' + (-(1 - s) * d.offsetWidth / 2) + 'px';
+}
+addEventListener('resize', fit); fit();
+</script>
+</body>
+</html>
