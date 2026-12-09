@@ -1,0 +1,318 @@
+package app.classic;
+
+import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.database.ContentObserver;
+import android.graphics.Bitmap;
+import android.media.AudioManager;
+import android.os.BatteryManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Process;
+import android.provider.MediaStore;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+
+import java.util.ArrayList;
+
+/**
+ * The single Activity. It owns one full-screen View that draws the whole interface itself.
+ * Nothing here is Android UI: no widgets, no layouts. It routes keys, keeps the settings, owns the audio player,
+ * reads the battery and loads the music from the media index.
+ */
+public class MainActivity extends Activity implements Host {
+
+    // The Y1's click wheel and buttons arrive as ordinary key codes.
+    static final int WHEEL_LEFT = 21;    // counter-clockwise: move up / previous
+    static final int WHEEL_RIGHT = 22;   // clockwise: move down / next
+
+    private static final int RESCAN_MS = 3000;   // quiet time after the last change in the media index before reading it
+
+    /** The Activity that is alive, for MediaButtons (keys pressed with the screen off). Main thread only. */
+    static MainActivity live;
+
+    private ClassicView view;
+    private SharedPreferences prefs;
+    private AndroidPlayer player;
+    private AudioManager audio;
+    private boolean longPressed;
+
+    private boolean scanning, scanAgain;     // one read of the media index at a time
+    private String shown = "";               // fingerprint of the index the library on screen was read from ("" = demo)
+    private volatile int artRun;             // counts libraries shown: covers still loading for an older one stop
+    private volatile boolean gone;           // onDestroy has run
+
+    private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { readBattery(i); }
+    };
+
+    /** The system finished indexing the card (after boot, or after music was copied over USB): look again. */
+    private final BroadcastReceiver scanReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { loadMusic(); }
+    };
+
+    // Music copied in other ways never sends that broadcast, so the index itself is watched too. It changes row by
+    // row while files arrive: read it once it has been quiet for a moment.
+    private final Handler ui = new Handler();
+    private final Runnable rescan = new Runnable() {
+        public void run() { if (!gone) loadMusic(); }
+    };
+    private final ContentObserver indexWatch = new ContentObserver(ui) {
+        @Override public void onChange(boolean selfChange) {
+            ui.removeCallbacks(rescan);
+            if (!gone) ui.postDelayed(rescan, RESCAN_MS);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        prefs = getSharedPreferences("classic", MODE_PRIVATE);
+        audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        audio.loadSoundEffects();                           // the wheel tick; they are not loaded when touch sounds are off
+        player = new AndroidPlayer(this);
+        view = new ClassicView(this);
+        view.setHost(this);                                 // the view reads its saved settings through the host
+        player.setOnChange(new Runnable() {                 // paused by a call for focus, unplugged headphones, a bad file
+            public void run() { view.playbackChanged(); }
+        });
+        setContentView(view);
+        live = this;
+        MediaButtons.claim(this, audio);                    // transport keys keep working with the screen off
+
+        IntentFilter scanned = new IntentFilter(Intent.ACTION_MEDIA_SCANNER_FINISHED);
+        scanned.addDataScheme("file");
+        registerReceiver(scanReceiver, scanned);
+        try {
+            getContentResolver().registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, indexWatch);
+        } catch (RuntimeException e) { /* then only the scanner's broadcast refreshes the lists */ }
+        loadMusic();
+    }
+
+    // ---- music: read off the UI thread. An index that cannot be read keeps what is shown; a player that never
+    //      had music keeps the demo; music that was there and is all gone leaves an empty library ----
+
+    private void loadMusic() {
+        if (scanning) { scanAgain = true; return; }
+        scanning = true;
+        final String had = shown;
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            public void run() {
+                final String now = MediaLibrary.signature(app);
+                final boolean same = now == null || now.equals(had);
+                final boolean emptied = !same && now.equals(MediaLibrary.NONE);
+                final MediaLibrary found = same || emptied ? null : MediaLibrary.read(app);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        scanning = false;
+                        if (gone) return;
+                        if (found != null) { shown = now; show(found); }
+                        else if (emptied && had.length() > 0) { shown = now; showNone(); }
+                        if (scanAgain) { scanAgain = false; loadMusic(); }
+                    }
+                });
+            }
+        }, "music-scan").start();
+    }
+
+    /** Every song that was on the player is gone: an empty library, not the old lists whose files no longer open. */
+    private void showNone() {
+        ++artRun;                                           // covers still loading belong to the old library
+        view.setLibrary(new Library(new ArrayList<Library.Album>(), new ArrayList<Library.Song>(), false));
+    }
+
+    /** Puts a freshly read library on screen, keeps the song that was loaded if it is still there, then fetches the covers. */
+    private void show(final MediaLibrary found) {
+        view.setLibrary(found.library);                     // the view carries the queue over when its song is still there
+
+        final int run = ++artRun;
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            public void run() {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);    // decoding must not slow the wheel
+                found.loadArt(app, new MediaLibrary.ArtSink() {
+                    public boolean wanted() { return run == artRun && !gone; }
+                    public void art(final Library.Album album, final Bitmap cover) {
+                        runOnUiThread(new Runnable() {      // the view reads album.art while drawing: set it on its thread
+                            public void run() {
+                                if (run != artRun || gone) return;
+                                album.art = cover;
+                                view.invalidate();
+                            }
+                        });
+                    }
+                });
+            }
+        }, "music-covers").start();
+    }
+
+    // ---- Host: settings live in SharedPreferences "classic", all as strings ----
+
+    @Override public String getPref(String key, String def) { return prefs.getString(key, def); }
+    @Override public void putPref(String key, String value) { prefs.edit().putString(key, value).apply(); }
+    @Override public void clearPrefs() { prefs.edit().clear().apply(); }
+
+    /** One player for the life of the Activity; the view pauses it, onDestroy releases it. */
+    @Override public Player player() { return player; }
+
+    @Override
+    public void setBrightness(int percent) {
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = Math.max(0.05f, Math.min(1f, percent / 100f));
+        getWindow().setAttributes(lp);
+    }
+
+    @Override
+    public void setKeepScreenOn(boolean on) {
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    /**
+     * Wheel tick: the system's key click. The form with a volume plays even when the system's own touch sounds
+     * are off (Settings > Clicker is the switch here); -1 = the system's usual level for these sounds.
+     */
+    @Override public void click() { audio.playSoundEffect(AudioManager.FX_KEY_CLICK, -1f); }
+
+    private void readBattery(Intent i) {
+        if (i == null) return;
+        int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        if (level >= 0 && scale > 0) view.setBattery(level / (float) scale);
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        switch (keyCode) {
+            case WHEEL_LEFT:
+            case KeyEvent.KEYCODE_DPAD_UP:
+                view.wheel(-1);
+                return true;
+            case WHEEL_RIGHT:
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                view.wheel(+1);
+                return true;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+                // act on release, so a long press ("hold to hide") does not also select
+                if (event.getRepeatCount() == 0) { event.startTracking(); longPressed = false; }
+                return true;
+            case KeyEvent.KEYCODE_BACK:            // the MENU button on the ring
+                // a held key repeats every 50 ms: one press is one screen back, however long it lasts
+                if (event.getRepeatCount() == 0) view.back();
+                return true;                       // a home screen never exits on Back
+            case KeyEvent.KEYCODE_VOLUME_UP:       // a headset remote: the same volume as the wheel, so the level
+            case KeyEvent.KEYCODE_VOLUME_DOWN:     // shown and the one set again at the next song follow it
+                view.playback().volumeBy(keyCode == KeyEvent.KEYCODE_VOLUME_UP ? +1 : -1);
+                return true;
+        }
+        if (isMediaKey(keyCode)) {
+            if (event.getRepeatCount() == 0) mediaKey(keyCode);
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    private static boolean isMediaKey(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+            case KeyEvent.KEYCODE_HEADSETHOOK:     // the button on a wired headset
+            case KeyEvent.KEYCODE_MEDIA_STOP:
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                return true;
+        }
+        return false;
+    }
+
+    /**
+     * One press of a transport key, from onKeyDown (screen on) or from MediaButtons (screen off).
+     * false = not a key handled here.
+     */
+    boolean mediaKey(int keyCode) {
+        if (gone || view == null) return false;
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+            case KeyEvent.KEYCODE_HEADSETHOOK:
+                view.playPause();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_STOP:
+                if (view.playback().playing()) view.playback().toggle();    // stop = pause, never start
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+                view.next();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                view.previous();
+                return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean onKeyLongPress(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+            longPressed = true;
+            view.hold();
+            return true;
+        }
+        return super.onKeyLongPress(keyCode, event);
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+            // Only a press whose start was seen here: the release of the press that woke the screen, or one that
+            // was cancelled, must not open the highlighted row.
+            if (!longPressed && event.isTracking() && !event.isCanceled()) view.select();
+            longPressed = false;
+            return true;
+        }
+        // Handled on the way down. Left alone, the release would go on to the audio service (media keys) or bring
+        // up the system's volume panel over the interface.
+        if (isMediaKey(keyCode) || keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) return true;
+        return super.onKeyUp(keyCode, event);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        view.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LOW_PROFILE);
+        readBattery(registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
+        MediaButtons.claim(this, audio);           // another player may have taken the keys while we were away
+        // Woken by the power key, no button press reaches the view: it applies the brightness again, restarts its
+        // dim timer and its redraw timer.
+        view.resumed();
+    }
+
+    @Override
+    protected void onPause() {
+        view.paused();                             // no redraws for a screen that is off
+        unregisterReceiver(batteryReceiver);
+        super.onPause();                           // music keeps playing with the screen off: nothing is paused here
+    }
+
+    @Override
+    protected void onDestroy() {
+        gone = true;
+        if (live == this) live = null;
+        MediaButtons.giveUp(this, audio);          // only here: paused or without focus, Play must still reach us
+        ui.removeCallbacks(rescan);
+        getContentResolver().unregisterContentObserver(indexWatch);
+        unregisterReceiver(scanReceiver);
+        view.release();                            // stops the timers and pauses the queue
+        player.release();                          // the host owns the player
+        super.onDestroy();
+    }
+}
