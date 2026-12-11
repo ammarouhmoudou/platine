@@ -1,6 +1,7 @@
 <#
   Builds the Platine APK without Gradle: aapt2 -> javac -> d8 -> zipalign -> apksigner.
-  Everything comes from ..\tools (JDK 17, Android SDK platform 34, build-tools 34).
+  Needs a JDK and an Android SDK (one build-tools version, one platform). _sources.ps1 finds them: ..\tools first,
+  else JAVA_HOME / ANDROID_HOME, and it says what is missing. Developed with JDK 17, build-tools 34.0.0, platform 34.
 
     .\build.ps1            # build  -> build\Classic.apk
     .\build.ps1 -Install   # build, then adb install on the connected Y1
@@ -8,13 +9,11 @@
 param([switch] $Install)
 # Native tools print notes on stderr; exit codes are checked by hand below, so don't let PowerShell stop on them.
 $ErrorActionPreference = "Continue"
-$root  = $PSScriptRoot
-$tools = Join-Path $root "..\tools"
-$jdk   = (Get-ChildItem (Join-Path $tools "jdk17") -Directory | Select-Object -First 1).FullName
-$sdk   = Join-Path $tools "android-sdk"
-$bt    = Join-Path $sdk "build-tools\34.0.0"
-$androidJar = Join-Path $sdk "platforms\android-34\android.jar"
-$adb   = Join-Path $tools "platform-tools\adb.exe"
+. (Join-Path $PSScriptRoot "_sources.ps1")   # $root, $jdk and the Find-* functions
+$sdk   = Find-AndroidSdk
+$bt    = $sdk.BuildTools
+$androidJar = $sdk.AndroidJar
+if ($Install) { $adb = Find-Adb $sdk.Dir }   # looked up before the build, so a missing adb stops it at once
 $build = Join-Path $root "build"
 $env:JAVA_HOME = $jdk
 $env:PATH = "$jdk\bin;$env:PATH"
@@ -31,7 +30,7 @@ if ($LASTEXITCODE) { throw "aapt2 link failed" }
 Write-Host "2/6 javac"
 $sources = Get-ChildItem (Join-Path $root "src"), "$build\gen" -Recurse -Filter *.java | Select-Object -ExpandProperty FullName
 # core-lambda-stubs: javac needs it next to android.jar to compile lambdas (d8 then rewrites them for API 17)
-& "$jdk\bin\javac.exe" -source 8 -target 8 -bootclasspath "$androidJar;$bt\core-lambda-stubs.jar" -encoding UTF-8 -Xlint:-options -d "$build\classes" @sources
+& "$jdk\bin\javac.exe" -source 8 -target 8 -bootclasspath "$androidJar;$($sdk.LambdaStubs)" -encoding UTF-8 -Xlint:-options -d "$build\classes" @sources
 if ($LASTEXITCODE) { throw "javac failed" }
 
 Write-Host "3/6 dex"

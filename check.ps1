@@ -11,6 +11,7 @@
 param([Parameter(Mandatory = $true)][string] $Out, [ValidateSet("both", "desktop", "android")][string] $Only = "both")
 $ErrorActionPreference = "Continue"
 . (Join-Path $PSScriptRoot "_sources.ps1")
+if ($Only -ne "desktop") { $sdk = Find-AndroidSdk }   # the desktop side needs only the JDK
 $fail = 0
 if ($Only -ne "android") {
     $d = Join-Path $Out "desktop"
@@ -23,7 +24,7 @@ if ($Only -ne "desktop") {
     $a = Join-Path $Out "android"
     if (Test-Path $a) { Remove-Item $a -Recurse -Force }
     New-Item -ItemType Directory -Force $a | Out-Null
-    & "$jdk\bin\javac.exe" -source 8 -target 8 -bootclasspath "$androidJar;$lambdaStubs" -encoding UTF-8 -Xlint:-options -d $a @appSources
+    & "$jdk\bin\javac.exe" -source 8 -target 8 -bootclasspath "$($sdk.AndroidJar);$($sdk.LambdaStubs)" -encoding UTF-8 -Xlint:-options -d $a @appSources
     if ($LASTEXITCODE) { Write-Host "ANDROID COMPILE FAILED"; $fail = 1 } else { Write-Host "android ok -> $a" }
 }
 exit $fail
