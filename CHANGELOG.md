@@ -1,0 +1,70 @@
+# Changelog
+
+What changed in Platine, newest first. The README says what the launcher does and how to build it.
+
+## Unreleased (0.2)
+
+On the `v0.2` branch, not released. **Everything in this section is verified on a PC only**: compiled for both
+targets, pressed row by row by the crawler on the desktop build, and looked at in Noir and Blanc. The crawler calls
+the shared code directly: it does not go through the emulator's browser page, and what is new on that page is marked
+below. None of it has run on a real Y1 yet, and the parts that depend on the player itself are marked below too.
+The app still reports version 0.1.
+
+### Added
+
+- **Menu held goes home.** Holding Menu for half a second goes straight to the main menu from anywhere; the music
+  keeps playing. A short press is still one screen back. Screen Lock stays locked, and the result list of Search
+  goes back to its letters first. *On the Y1 this depends on the Menu button reporting a long press: not checked.*
+  The emulator page follows: Esc, Backspace or the ring's MENU zone held for half a second, and a short press now
+  goes back when it is released. *The page's part has not been tried in a browser yet.*
+- **Faster wheel in long lists.** In a list of 48 rows or more, a fast, steady turn moves several rows per click,
+  up to the whole list in about 48 clicks. A slow click or a change of direction is one row again at once.
+  Short menus, the volume, the tuner and Search keep one step per click. *The 80 ms that count as "fast" are a
+  guess until the real wheel has been timed.*
+- **The letter over A-Z lists.** While the wheel is sped up in Songs, Artists, Genres, Composers or Albums, the
+  first letter of the selected row shows large in a flat square, and goes 0.7 s after the last fast click.
+- **Long titles slide.** A selected row whose title is cut rests for 1.2 s, then slides left and comes round,
+  three times, then rests. Rows that fit, and rows that are not selected, do not move. *How smooth it is on the
+  Y1's screen is not checked.*
+- **Controls page.** Settings > Controls says what every button does, pressed or held.
+- **"Reading your music..."** While the player reads its music for the first time after starting, the music
+  screens say so, instead of listing the demo albums or claiming that the player is empty. An empty player and a
+  player that is still reading no longer look the same. *The reading itself only happens on the Y1 (the media
+  index), so how long this stays up there is not checked; in the emulator the state is reached by the crawler only.*
+
+### Changed
+
+- **Clear Playlist asks first.** Clearing On-The-Go opens a question with Cancel highlighted; only the
+  "Clear Playlist" row empties the list.
+- **Toasts stay 2 seconds** instead of 1.2, so a line such as "Added to On-The-Go" can be read. When the selected
+  row is the bottom one of a full list, the toast shows over the title bar instead of over that row.
+- **The empty On-The-Go screen** also says that holding the centre on an album in a list adds the whole album.
+- **EQ and Sound Check are no longer in Settings.** They only saved a value that nothing applied to the sound.
+  The rows are switched off by one constant (`SHOW_UNWIRED_SOUND_ROWS` in `SettingsScreens.java`) and come back
+  when a player applies them. No other setting was removed.
+- **The app icon is the Platine mark**: the ring, its notch and the centre dot in cream on black, in place of the
+  grey square that stood in for it. It is built from flat shapes that Android 4.2 can draw. *Only the resource
+  compile and a drawing of the same shapes on a PC are checked: the icon has not been seen on a Y1.*
+
+### Tooling
+
+- The scripts find the JDK in `..\tools\jdk17`, then `JAVA_HOME`, then the `javac` on `PATH`, and the Android SDK
+  in `..\tools\android-sdk`, then `ANDROID_HOME`, then `ANDROID_SDK_ROOT`. A missing tool stops the script with one
+  line that says where it looked.
+- `crawl.ps1` compiles the desktop code and runs the crawler (NavCrawl), which now also plays chosen paths button
+  by button and checks the result: the changes above, what the Controls page says, and that each setting left in
+  Settings changes something, except Language, which has one choice.
+
+## 0.1 - 9 Dec 2026
+
+First published version. Verified in the desktop emulator, not tested on a real Y1.
+
+- **12 Nov 2026**: started as "Y1 Classic", a custom launcher for the Y1, with the no-Gradle build.
+- **15 Nov 2026**: plan revised after finding out that stock firmware has ADB switched off and that old images
+  must not be flashed on newer players.
+- **2-3 Dec 2026**: art direction settled on two looks, Noir and Blanc, built into the app; desktop previews and
+  the browser emulator.
+- **3 Dec 2026**: real playback in the emulator, every menu row reachable, clock removed, renamed **Platine** with
+  its own ring logo and spinning boot.
+- **9 Dec 2026**: v0.1 published. The code was split into logical commits at publication, so every commit carries
+  that date.

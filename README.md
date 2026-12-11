@@ -26,7 +26,7 @@
 No frameworks, no Android widgets: every screen is drawn by hand on one canvas, in two looks.
 **Noir** (black) and **Blanc** (white) share every size and rule and differ only in four colours.
 
-> **Status: v0.1.** Verified in the desktop emulator, not yet tested on a real Y1.
+> **Status: v0.1 released, 0.2 in progress on `main`** ([changelog](CHANGELOG.md)). Verified on a PC, not yet tested on a real Y1.
 
 <div align="center">
 
@@ -41,10 +41,15 @@ No frameworks, no Android widgets: every screen is drawn by hand on one canvas, 
 - **Music**: Album Flow (a sliding row of covers), Artists, Albums, Songs, Genres, Composers, Audiobooks,
   an On-The-Go playlist (hold the centre button on a song), Search with a letter strip.
 - **Now Playing**: wheel = volume, centre then wheel = scrub, play / pause / next / previous on the ring.
+- **Menu** goes back one screen; held for half a second, it goes straight to the main menu.
+- **Long lists**: a fast, steady turn of the wheel speeds up, so 2,000 songs are crossed in a few seconds,
+  with the letter you are at shown large over the A-Z lists; a slow turn is always one row per click.
+  A title too long for its row slides past while the row is selected, three times round, then rests.
 - **Shuffle Songs**, shuffle by songs or albums, repeat one / all, volume limit.
 - **Radio**: tuner and a station list where you hide the stations you don't want (example data: see Status).
 - **Extras**: stopwatch, screen lock, and *Orbit*, a small original game played with the wheel.
-- **Settings**: Noir / Blanc, show or hide main-menu and music-menu rows, backlight, brightness, clicker, reset.
+- **Settings**: Noir / Blanc, show or hide main-menu and music-menu rows, backlight, brightness, clicker, reset,
+  and a Controls page that says what every button does, held or not.
 - No clock anywhere, on purpose: setting the time on the Y1 is a chore, so it would mostly be wrong.
 
 ## Screens
@@ -64,24 +69,30 @@ No frameworks, no Android widgets: every screen is drawn by hand on one canvas, 
 ## Run it on a PC (no player needed)
 
 The same Java code runs on the desktop against small stand-ins for Android's drawing classes (`preview/shim`).
-It only needs a JDK 17 unpacked at `..\tools\jdk17\<jdk folder>\` (no Android SDK).
+It only needs a JDK (no Android SDK). The scripts look for one in `..\tools\jdk17\<jdk folder>\`, then in `JAVA_HOME`,
+then take the `javac` on `PATH`; with none of the three they stop and say where they looked.
+Developed with JDK 17, other versions are untested.
 
 ```powershell
 .\emulator.ps1      # then open http://127.0.0.1:8794/
 ```
 
 A browser page shows the player with a click wheel you can drag (or use the mouse wheel / arrow keys,
-Enter = centre, Esc = Menu, Space = play). Songs play for real: it reads the MP3s in
+Enter = centre, Esc = Menu, hold Esc = main menu, Space = play). Songs play for real: it reads the MP3s in
 `%USERPROFILE%\Music\Y1-backup\Music` (or the folder in `CLASSIC_MUSIC`, or `.\emulator.ps1 -Music <folder>`).
 With no MP3s it shows the demo library, which is silent.
 
 ```powershell
 .\preview.ps1       # renders every screen in both looks to design\preview\
+.\crawl.ps1         # presses every row of every menu in both looks (NavCrawl); exit code 0 = nothing broke
 ```
+
+`.\crawl.ps1 -Music <folder>` takes the real library from that folder, `-Shots <folder>` also saves a picture of every screen.
 
 ## Build the APK
 
-Windows + PowerShell, no Gradle. `build.ps1` expects the tools next to this folder:
+Windows + PowerShell, no Gradle. `build.ps1` needs a JDK (found as above) and an Android SDK holding one build-tools
+version and one platform. It looks next to this folder first, which is the layout it is developed with:
 
 ```
 ..\tools\jdk17\<jdk folder>\          JDK 17
@@ -89,12 +100,16 @@ Windows + PowerShell, no Gradle. `build.ps1` expects the tools next to this fold
 ..\tools\android-sdk\build-tools\34.0.0\
 ```
 
+Without `..\tools\android-sdk` it uses the SDK in `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, with the newest build-tools
+and the newest platform installed there (only 34 is tested). When something is missing it stops with one line
+that names it and the places it looked in.
+
 ```powershell
 .\build.ps1         # aapt2 -> javac -> d8 (--min-api 17) -> zipalign -> apksigner  =>  build\Classic.apk
 ```
 
 The code still carries the working name, Classic: package `app.classic`, `Classic.apk`.
-It signs with a debug key it creates on first run. `check.ps1 -Out <folder>` only compiles, for both targets.
+It signs with a debug key it creates on first run. `check.ps1 -Out <folder>` only compiles, for both targets (`-Only desktop` needs no SDK).
 
 ## Install on a Y1
 
@@ -124,7 +139,12 @@ and choose Platine as the home app when the player asks. The package is `app.cla
 - Android 4.2 / API 17 only. The compiler targets a newer SDK, so the dex was checked against the API level of every
   framework call it makes.
 - `preview/src/app/classic/NavCrawl.java` presses every row of every menu, in both looks, with the demo library,
-  a real library and an empty one, and fails on any crash or row that does nothing.
+  a real library, an empty one and a player still reading its music, and fails on any crash or row that does nothing.
+  It then plays a few paths button by button and checks the result (Clear Playlist asks first, Menu held goes home,
+  a fast turn crosses a long list, a long title slides and then stops asking for redraws, each button does what the
+  Controls page says, each setting changes something except Language, which has one choice, "Reading your music..."
+  shows only while the music is read).
+  `.\crawl.ps1` runs it.
 
 ## Status
 
@@ -132,8 +152,14 @@ Verified on a PC:
 - the emulator: real playback, every menu row, both looks;
 - the APK builds (about 80 KB).
 
-**Not verified on a real Y1 yet**: playback through Android's MediaPlayer, the music index and covers, the
-centre-button long press, media buttons with the screen off, and how the TN screen renders the two looks.
+Not tried in a browser yet: Menu held on the emulator page (Esc, Backspace or the ring's MENU zone). The crawler
+holds Menu on the shared code, not through the page.
+
+**Not verified on a real Y1 yet**: playback through Android's MediaPlayer, the music index and covers, how long
+"Reading your music..." stays up while that index is read, the centre-button and Menu long presses, media buttons
+with the screen off, how fast the real wheel has to turn before long lists speed up, how smoothly a long title
+slides, how the TN screen renders the two looks, and how the player draws the app icon (the mark, built from flat
+shapes in `res/drawable/ic_launcher.xml`).
 
 Not built: video, photos, podcasts, notes (they show a polite, slightly judgemental empty screen).
 The radio uses example stations: driving the Y1's FM chip from an app is not done.
@@ -145,6 +171,8 @@ The radio uses example stations: driving the Y1's FM chip from an app is not don
 - **2-3 Dec 2026**: art direction settled on two looks, Noir and Blanc, built into the app; desktop previews and the browser emulator.
 - **3 Dec 2026**: real playback in the emulator, every menu row reachable, clock removed, renamed **Platine** with its own ring logo and spinning boot.
 - **9 Dec 2026**: v0.1 published. The code was split into logical commits at publication, so every commit carries that date.
+
+What changed since v0.1 is in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

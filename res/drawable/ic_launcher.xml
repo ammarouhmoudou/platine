@@ -1,7 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Placeholder app icon: a grey rounded square. Replaced by real artwork later. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <corners android:radius="10dp" />
-    <gradient android:startColor="#F2F2F2" android:endColor="#9A9A9A" android:angle="270" />
-    <stroke android:width="1dp" android:color="#6B6B6B" />
-</shape>
+<!-- App icon: the Platine mark (design/brand/platine-mark.svg) in cream on the Noir background.
+     Only what API 17 can inflate: flat rectangles and ovals in a layer-list, no vector, no gradient.
+     Drawn for a 48dp square with its centre at 24dp. The mark is the SVG scaled by 18/84: the ring goes from
+     14.5dp to 18dp out from the centre and the dot is 4dp in radius. The notch would be 1.5dp wide; the bar is
+     1dp, which the whole-pixel insets turn into 2 pixels at 120, 160 and 240 dpi.
+     Layer insets are fixed sizes and do not stretch: the first layer gives the icon its 48dp size, and every
+     other layer is inset by the same amount on both sides so that all of them keep the same centre.
+     The notch has to stay the last layer: a layer-list pushes each layer in by the padding of the layers before
+     it, and an inset counts as padding, so anything placed after the notch would be squeezed to nothing and
+     the icon would report a size larger than 48dp. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- background -->
+    <item>
+        <shape android:shape="rectangle">
+            <size android:width="48dp" android:height="48dp" />
+            <corners android:radius="10dp" />
+            <solid android:color="#0D0D0D" />
+        </shape>
+    </item>
+
+    <!-- ring: a cream disc, then a smaller disc in the background colour -->
+    <item android:left="6dp" android:top="6dp" android:right="6dp" android:bottom="6dp">
+        <shape android:shape="oval">
+            <solid android:color="#F2EFE8" />
+        </shape>
+    </item>
+    <item android:left="9.5dp" android:top="9.5dp" android:right="9.5dp" android:bottom="9.5dp">
+        <shape android:shape="oval">
+            <solid android:color="#0D0D0D" />
+        </shape>
+    </item>
+
+    <!-- centre dot -->
+    <item android:left="20dp" android:top="20dp" android:right="20dp" android:bottom="20dp">
+        <shape android:shape="oval">
+            <solid android:color="#F2EFE8" />
+        </shape>
+    </item>
+
+    <!-- notch: a bar in the background colour across the ring at 12 o'clock (4dp to 12dp from the top), turned
+         165 degrees clockwise about the centre, which puts it at half past five. The rotation covers the whole
+         icon so that its centre is the icon's centre; the bar is inset inside it. The bar stops 12dp from the
+         centre, so it never reaches the dot (4dp) and being drawn after it changes nothing. -->
+    <item>
+        <rotate
+            android:fromDegrees="165"
+            android:toDegrees="165"
+            android:pivotX="50%"
+            android:pivotY="50%">
+            <inset
+                android:insetLeft="23.5dp"
+                android:insetRight="23.5dp"
+                android:insetTop="4dp"
+                android:insetBottom="36dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="#0D0D0D" />
+                </shape>
+            </inset>
+        </rotate>
+    </item>
+</layer-list>
