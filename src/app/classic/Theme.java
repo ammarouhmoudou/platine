@@ -42,6 +42,8 @@ final class Theme {
     static final float ROW_H = 40;         // list row
     static final float PAD_L = 16, PAD_R = 14;
     static final float SPLIT_X = 240;      // list width on split menus
+    static final float LETTER_BOX = 104;   // the letter shown over a list that scrolls fast: a square, centred on the rows
+    static final float LETTER_EDGE = 4;    // background kept clear around it, so it never touches the selection bar
 
     // ---- type (shared). Weights map to what Android 4.2 ships: Roboto Light, Regular, Bold (no Medium). ----
     static final int LIGHT = 0, REGULAR = 1, STRONG = 2;
@@ -52,6 +54,7 @@ final class Theme {
     static final float T_META = 18;        // artist / album lines
     static final float T_TITLE = 25;       // song title on Now Playing
     static final float T_FREQ = 94;        // tuner frequency
+    static final float T_LETTER = 68;      // the letter in its box
     static final float FREQ_TRACK = -4;
 
     // ---- line weights (shared) ----

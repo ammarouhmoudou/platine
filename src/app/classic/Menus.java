@@ -147,7 +147,8 @@ final class Menus {
             String item = selected();
             Library lib = v.lib();
             if (item.equals("Music")) {
-                if (v.emptyLibrary || lib.albums.isEmpty()) v.paneCard(c, "MUSIC", "0", 64, "songs. Tragic.");
+                if (v.reading()) v.paneCard(c, "MUSIC", null, 0, MusicScreens.READING);
+                else if (v.emptyLibrary || lib.albums.isEmpty()) v.paneCard(c, "MUSIC", "0", 64, "songs. Tragic.");
                 else v.cover(c, v.currentAlbum(), x - 45, top, 330);
             } else if (item.equals("Now Playing")) {
                 Library.Song song = v.playback().current();
@@ -172,7 +173,8 @@ final class Menus {
             } else if (item.equals("Shuffle Songs")) {
                 // the songs Shuffle will really play (the demo lists fewer than its albums claim)
                 int n = v.emptyLibrary ? 0 : lib.allSongs().size();
-                v.paneCard(c, "SHUFFLE", String.valueOf(n), 64, n == 1 ? "song" : "songs, pure chaos");
+                if (v.reading()) v.paneCard(c, "SHUFFLE", null, 0, MusicScreens.READING);
+                else v.paneCard(c, "SHUFFLE", String.valueOf(n), 64, n == 1 ? "song" : "songs, pure chaos");
             } else if (item.equals("Videos")) {
                 v.paneCard(c, "VIDEOS", "0", 64, "it's a music player");
             } else if (item.equals("Photos")) {

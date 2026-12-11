@@ -27,7 +27,10 @@ abstract class Screen {
     /** Centre held 1/2 s. */
     void hold() { }
 
-    /** Menu pressed: return true if the screen used it; false lets the view go back one screen. */
+    /**
+     * Menu pressed: return true if the screen used it; false lets the view go back one screen.
+     * Menu held asks here too: true keeps the screen on top, false lets the view go to the main menu.
+     */
     boolean back() { return false; }
 
     /** Transport buttons: return true if the screen used the press; false lets the global transport act. */
@@ -39,7 +42,10 @@ abstract class Screen {
     void onShow() { }
     void onHide() { }
 
-    /** > 0: the view redraws this screen every tickMs while it is on top. 0 = static. Asked again after every input. */
+    /**
+     * > 0: the view redraws this screen every tickMs while it is on top. 0 = static.
+     * Asked again after every input and after every draw.
+     */
     int tickMs() { return 0; }
 
     /** The body, in board pixels. The view draws the title bar over the top 34 px afterwards (when titleBar()). */

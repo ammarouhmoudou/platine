@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Settings. Every row shows its current value on the right and leads to one of the reusable pieces below:
  * ChoiceScreen (one of several, check mark), ChecklistScreen (show / hide rows), SliderScreen (a percentage),
- * TextScreen (About, Legal), ConfirmScreen (Reset). The rows only write prefs: ClassicView applies what it owns
+ * TextScreen (About, Controls, Legal), ConfirmScreen (Reset). The rows only write prefs: ClassicView applies what it owns
  * (theme, brightness, backlight, volume limit) and reads the rest live (clicker, shuffle, repeat).
  */
 final class SettingsScreen extends MenuScreen {
@@ -27,10 +27,19 @@ final class SettingsScreen extends MenuScreen {
             "Treble Booster", "Treble Reducer", "Vocal Booster"};
     private static final String[] LANGUAGE = {"English"};
 
+    /**
+     * EQ and Sound Check only save a value (prefs "eq" and "soundcheck"): nothing reads it, on the Y1 or in the
+     * emulator, so choosing "Rock" or turning Sound Check on changes nothing you can hear. A setting that does
+     * nothing does not belong in Settings: the two rows stay out until a player applies them (on the Y1 that is
+     * AndroidPlayer, per song). true brings them back as they were, with their "applied later" captions.
+     */
+    static final boolean SHOW_UNWIRED_SOUND_ROWS = false;
+
     SettingsScreen(final ClassicView v) {
         super(v, "Settings", false);
         add(Item.does("Theme", () -> v.setTheme(v.th().next(), true)).value(() -> v.th().name));
         add(Item.opens("About", () -> new AboutScreen(v)));
+        add(Item.opens("Controls", () -> new ControlsScreen(v)));
         add(choice(v, "Shuffle", "shuffle", null, SHUFFLE, SHUFFLE_V, null));
         add(choice(v, "Repeat", "repeat", null, REPEAT, REPEAT_V, null));
         add(Item.opens("Main Menu", () -> new ChecklistScreen(v, "Main Menu", "mainmenu.hidden", Menus.MAIN, "Settings")));
@@ -40,8 +49,10 @@ final class SettingsScreen extends MenuScreen {
         add(choice(v, "Backlight", "backlight", null, BACKLIGHT, BACKLIGHT_V, "Dims after this long without a button"));
         add(Item.opens("Brightness", () -> new SliderScreen(v, "Brightness", "brightness", 10, 100, 10,
                 "The screen follows as you turn the wheel")).value(() -> v.intPref("brightness", 100) + "%"));
-        add(choice(v, "EQ", "eq", null, EQ, EQ, "Applied to the sound later"));
-        add(toggle(v, "Sound Check", "soundcheck", "Sound Check on: applied to the sound later"));
+        if (SHOW_UNWIRED_SOUND_ROWS) {
+            add(choice(v, "EQ", "eq", null, EQ, EQ, "Applied to the sound later"));
+            add(toggle(v, "Sound Check", "soundcheck", "Sound Check on: applied to the sound later"));
+        }
         add(toggle(v, "Clicker", "clicker", null));
         add(choice(v, "Language", "language", "English", LANGUAGE, LANGUAGE, "English is the only language for now"));
         add(Item.opens("Legal", () -> new LegalScreen(v)));
@@ -131,7 +142,7 @@ final class ChoiceScreen extends ListScreen {
             right -= 14 + 12;
         }
         Paint p = v.type(Theme.REGULAR, Theme.T_ROW, col);
-        c.drawText(ClassicView.ellipsize(labels[i], p, right - Theme.PAD_L), Theme.PAD_L, ClassicView.mid(p, y, Theme.ROW_H), p);
+        rowText(c, labels[i], Theme.PAD_L, y, right - Theme.PAD_L, p, on);
     }
 
     Screen open() {
@@ -191,7 +202,7 @@ final class ChecklistScreen extends ListScreen {
             if (hw > 0) right -= hw + 8;
         }
         Paint p = v.type(Theme.REGULAR, Theme.T_ROW, hidden[i] ? quiet : col);
-        c.drawText(ClassicView.ellipsize(labels[i], p, right - Theme.PAD_L), Theme.PAD_L, ClassicView.mid(p, y, Theme.ROW_H), p);
+        rowText(c, labels[i], Theme.PAD_L, y, right - Theme.PAD_L, p, on);
     }
 
     Screen open() {
@@ -275,12 +286,12 @@ final class SliderScreen extends Screen {
 }
 
 /**
- * Read-only text: "label ... value" rows, wrapped paragraphs and small dim notes. The wheel scrolls one row (40 px)
- * per detent when the text is taller than the screen.
+ * Read-only text: "label ... value" rows, headings, wrapped paragraphs and small dim notes. The wheel scrolls one
+ * row (40 px) per detent when the text is taller than the screen.
  */
 class TextScreen extends Screen {
-    private static final int PAIR = 0, LINE = 1, NOTE = 2, GAP = 3;
-    private static final float STEP = Theme.ROW_H, LINE_H = 26, NOTE_H = 21, BOTTOM = 12;
+    private static final int PAIR = 0, LINE = 1, NOTE = 2, GAP = 3, HEAD = 4;
+    private static final float STEP = Theme.ROW_H, LINE_H = 26, NOTE_H = 21, HEAD_H = 30, BOTTOM = 12;
     private static final float WIDTH = ClassicView.REF_W - Theme.PAD_L - Theme.PAD_R;
 
     private static final class Block {
@@ -302,6 +313,9 @@ class TextScreen extends Screen {
 
     /** A 40 px row: label on the left, dim value on the right. */
     TextScreen pair(String label, String value) { return put(PAIR, label, value, Theme.ROW_H); }
+
+    /** A heading over the paragraphs that follow: one line in strong body type. */
+    TextScreen head(String text) { return put(HEAD, text, null, HEAD_H); }
 
     /** A paragraph in body type, wrapped to the screen. */
     TextScreen para(String text) {
@@ -364,6 +378,9 @@ class TextScreen extends Screen {
                     p = v.type(Theme.REGULAR, Theme.T_ROW, th.dim);
                     String val = ClassicView.ellipsize(b.b, p, right - Theme.PAD_L - lw - 16);
                     c.drawText(val, right - p.measureText(val), base, p);
+                } else if (b.kind == HEAD) {
+                    Paint p = v.type(Theme.STRONG, Theme.T_META, th.fg);
+                    c.drawText(ClassicView.ellipsize(b.a, p, WIDTH), Theme.PAD_L, ClassicView.mid(p, y, b.h), p);
                 } else if (b.kind == LINE) {
                     Paint p = v.type(Theme.REGULAR, Theme.T_META, th.fg);
                     c.drawText(b.a, Theme.PAD_L, ClassicView.mid(p, y, b.h), p);
@@ -395,14 +412,17 @@ final class AboutScreen extends TextScreen {
         boolean none = v.emptyLibrary || lib.albums.isEmpty();
         pair("Platine", "Version " + SettingsScreen.VERSION);
         pair("By", LegalScreen.AUTHOR);
-        pair("Albums", String.valueOf(none ? 0 : lib.albums.size()));
-        pair("Songs", String.valueOf(none ? 0 : lib.songCount()));
+        boolean reading = v.reading();              // nothing is counted yet: "0" would be wrong
+        pair("Albums", reading ? "..." : String.valueOf(none ? 0 : lib.albums.size()));
+        pair("Songs", reading ? "..." : String.valueOf(none ? 0 : lib.songCount()));
         if (!none && !lib.audiobooks.isEmpty()) pair("Audiobooks", String.valueOf(lib.audiobooks.size()));
         pair("Theme", v.th().name);
         pair("Screen", ClassicView.REF_W + " x " + ClassicView.REF_H);
-        pair("Library", lib.demo ? "Demo" : "Your music");
+        pair("Library", reading ? "Being read" : lib.demo ? "Demo" : "Your music");
         gap(6);
-        if (lib.demo) {
+        if (reading) {
+            note("The music on this player is still being read. The lists fill in when that is done.");
+        } else if (lib.demo) {
             note("Demo library: example titles with abstract covers. Nothing is playable until music is found on the player.");
         } else {
             String dir = folder(lib);
@@ -431,6 +451,52 @@ final class AboutScreen extends TextScreen {
     private static String parent(String path) {
         int i = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
         return i <= 0 ? path : path.substring(0, i);
+    }
+}
+
+/**
+ * Settings > Controls: what each button does, one heading per button. Every line says what the code does:
+ * ClassicView (wheel, select, hold, back, holdMenu, playPause, next, previous) and the hold() of each screen.
+ * A line here has to change with the code it describes; NavCrawl plays most of them (see its controls()).
+ */
+final class ControlsScreen extends TextScreen {
+    ControlsScreen(ClassicView v) {
+        super(v, "Controls");
+        gap(4);
+        head("Wheel");
+        para("Moves through menus and lists, one row a click.");
+        para("Turned fast in a long list, it speeds up. A to Z lists then show the letter you are at.");
+        gap(10);
+        head("Centre");
+        para("Opens the row. On a song, plays it.");
+        gap(10);
+        head("Centre, held");
+        para("On a song: adds it to " + OnTheGo.NAME + ".");
+        para("On an album in a list: adds all its songs.");
+        para("In " + OnTheGo.NAME + ": removes the song.");
+        para("In Stations: hides the station.");
+        para("In Search: deletes the last letter.");
+        para("On the stopwatch: back to zero.");
+        gap(10);
+        head("Menu");
+        para("Back one screen.");
+        para("Held: straight to the main menu. The music keeps playing.");
+        gap(10);
+        head("Play / Pause");
+        para("Plays or pauses, on any screen.");
+        para("With nothing loaded, it starts all the songs.");
+        gap(10);
+        head("Next / Previous");
+        para("Next: the next song.");
+        para("Previous: the start of the song. In its first " + Playback.RESTART_MS / 1000 + " seconds: the song before.");
+        gap(10);
+        head("Now Playing");
+        para("Wheel: volume.");
+        para("Centre, then wheel: moves through the song, " + NowPlayingScreen.SCRUB_STEP_MS / 1000 + " seconds a click. "
+                + "Centre again to leave, or wait " + NowPlayingScreen.SCRUB_MS / 1000 + " seconds.");
+        gap(10);
+        head("Screen Lock");
+        para("In Extras. Every button is ignored until the centre is held.");
     }
 }
 

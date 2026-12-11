@@ -29,7 +29,8 @@ import java.util.Map;
 public class ClassicView extends View {
 
     static final int REF_W = 480, REF_H = 360;
-    static final long SLIDE_MS = 180, BOOT_MS = 1200, TOAST_MS = 1200;
+    static final long SLIDE_MS = 180, BOOT_MS = 1200;
+    static final long TOAST_MS = 2000;               // every toast stays this long: 1.2 s was gone before the line was read
     static final int DIM_PERCENT = 10;               // backlight level once the idle time has passed
 
     /** Settings and their values on a fresh player. Read with pref(key); every value is a string. */
@@ -60,7 +61,7 @@ public class ClassicView extends View {
     private Screen leaving;                          // screen sliding out, or null
     private int slideDir;                            // +1 deeper, -1 back
     private long slideStart;
-    private String toast;                            // one-line message over the bottom of the screen, or null
+    private String toast;                            // one-line message over the bottom (or top) of the screen, or null
     private int tickEvery;                           // period the redraw timer runs at (0 = stopped)
     private boolean dimmed;
 
@@ -70,6 +71,7 @@ public class ClassicView extends View {
     private final Playback playback;
     int flow = -1;                                   // album last centred in Album Flow; -1 = not browsed yet
     boolean emptyLibrary;                            // demo: a player with no music on it
+    private boolean reading;                         // the host is reading the music for the first time, see startReading()
 
     public ClassicView(Context c) {
         super(c);
@@ -108,6 +110,26 @@ public class ClassicView extends View {
     void setBattery(float level) { battery = Math.max(0f, Math.min(1f, level)); invalidate(); }
 
     void setLibrary(Library l) {
+        reading = false;
+        swapLibrary(l);
+    }
+
+    /**
+     * The host starts reading the music, which can take a moment (the Y1's media index). Until setLibrary() or
+     * doneReading() there is nothing to list, and that is not "no music": the music screens say
+     * "Reading your music..." (MusicScreens.nothing) and the demo is not shown as if it were on the player.
+     */
+    void startReading() {
+        reading = true;
+        swapLibrary(new Library(null, null, false));
+    }
+
+    /** The read is over and found nothing to show: the demo library, as on a player that never had music. */
+    void doneReading() { if (reading) setLibrary(Library.demo()); }
+
+    boolean reading() { return reading; }
+
+    private void swapLibrary(Library l) {
         lib = l;
         flow = -1;
         playback.carry(l);                           // the queue held songs of the old library
@@ -335,7 +357,11 @@ public class ClassicView extends View {
         changed();
     }
 
-    /** A one-line message over the bottom of the screen for 1.2 s, e.g. "Added to On-The-Go". */
+    /**
+     * A one-line message over the screen for TOAST_MS (where: see toastTop()), e.g. "Added to On-The-Go". The only
+     * sign that a hold did something, and the only place an error is said, so every message gets the same full time.
+     * A new one takes the place of the one that is up, and starts its own time.
+     */
     void toast(String message) {
         toast = message;
         removeCallbacks(clearToast);
@@ -353,13 +379,14 @@ public class ClassicView extends View {
         slideStart = now();
     }
 
-    private static final long T0 = System.nanoTime();
+    private static long T0 = System.nanoTime();
+    private static long stopped = -1;                // preview hook: the clock stands at this value, see stepClockForPreview()
 
     /**
      * Milliseconds for animations and timeouts. Not the wall clock: that one jumps when the date is set or synced,
      * and a glide measured across a jump backwards ran with a negative time. Starts near 0 and only goes up.
      */
-    static long now() { return (System.nanoTime() - T0) / 1000000L; }
+    static long now() { return stopped >= 0 ? stopped : (System.nanoTime() - T0) / 1000000L; }
 
     /** Screen Lock is on top: buttons it ignores make no sound and do not bring the backlight back. */
     private boolean locked() { return stack.peek() instanceof ScreenLockScreen; }
@@ -398,6 +425,18 @@ public class ClassicView extends View {
         if (stack.size() <= 1) return false;
         pop();
         return true;
+    }
+
+    /**
+     * Long press on the Menu button: straight to the main menu from anywhere. A screen that takes Menu for itself
+     * (Screen Lock, the result list of Search) gets an ordinary press instead: the lock stays shut, the list
+     * goes back to its letters.
+     */
+    void holdMenu() {
+        if (!locked()) woke();
+        if (stack.peek() instanceof BootScreen) { endBoot.run(); return; }
+        if (stack.peek().back()) { changed(); return; }
+        home();
     }
 
     // Transport buttons work on every screen; a screen that wants one for itself returns true.
@@ -453,6 +492,7 @@ public class ClassicView extends View {
         if (toast != null) toastBar(c);
         c.restore();
         if (sliding) postInvalidateOnAnimation();
+        arm();                                       // a list learns while it draws whether its selected row needs the marquee
     }
 
     private void body(Canvas c, Screen sc, float dx) {
@@ -502,26 +542,47 @@ public class ClassicView extends View {
         text(c, label, Theme.PAD_L, mid(p, 0, h), p, Theme.CAPS_TRACK);
     }
 
-    /** The toast: one inverted line across the bottom (solid, like the selection bar). */
+    /** The toast: one inverted line across the bottom, or across the top (solid, like the selection bar). */
     private void toastBar(Canvas c) {
-        float top = REF_H - Theme.TITLE_H;
-        fill(c, th.selFill(), 0, top, REF_W, REF_H);
+        float top = toastTop();
+        fill(c, th.selFill(), 0, top, REF_W, top + Theme.TITLE_H);
         Paint p = type(Theme.REGULAR, Theme.T_META, th.selText());
         String t = ellipsize(toast, p, REF_W - 2 * Theme.PAD_L);
         c.drawText(t, (REF_W - p.measureText(t)) / 2, mid(p, top, Theme.TITLE_H), p);
     }
 
-    /** Pane preview: small caps label, one big light value, a dim caption, centred in the right pane of a split menu. */
+    /**
+     * Where the toast goes: the bottom 34 px, unless the selected row of a list reaches down into them. The toast is
+     * the same solid fill as the selection bar and would hide the very row that was held, so it then takes the place
+     * of the title bar for its two seconds. Asked at every draw: the toast moves out of the way of the selection.
+     */
+    float toastTop() {
+        float bottom = REF_H - Theme.TITLE_H;
+        Screen cur = stack.peek();
+        if (cur instanceof ListScreen) {
+            ListScreen l = (ListScreen) cur;
+            if (l.count() > 0 && Theme.TITLE_H + (l.sel - l.first + 1) * Theme.ROW_H > bottom) return 0;
+        }
+        return bottom;
+    }
+
+    /**
+     * Pane preview: small caps label, one big light value, a dim caption, centred in the right pane of a split menu.
+     * value = null leaves the value out (there is nothing to count yet): the label and the caption alone.
+     */
     void paneCard(Canvas c, String label, String value, float size, String caption) {
         float cx = Theme.SPLIT_X + 120, top = Theme.TITLE_H;
-        float h = 16.8f + 10 + size + 8 + 21.6f, y = top + (REF_H - top - h) / 2;
+        float big = value == null ? 0 : 10 + size;
+        float h = 16.8f + big + 8 + 21.6f, y = top + (REF_H - top - h) / 2;
         Paint p = type(Theme.STRONG, Theme.T_CAPS, th.dim);
         text(c, label, cx - width(label, p, Theme.CAPS_TRACK) / 2, mid(p, y, 16.8f), p, Theme.CAPS_TRACK);
-        y += 16.8f + 10;
-        float track = size >= 60 ? -2 : -1;
-        p = type(Theme.LIGHT, size, th.fg);
-        text(c, value, cx - width(value, p, track) / 2, mid(p, y, size), p, track);
-        y += size + 8;
+        y += 16.8f;
+        if (value != null) {
+            float track = size >= 60 ? -2 : -1;
+            p = type(Theme.LIGHT, size, th.fg);
+            text(c, value, cx - width(value, p, track) / 2, mid(p, y + 10, size), p, track);
+        }
+        y += big + 8;
         p = type(Theme.REGULAR, Theme.T_META, th.dim);
         c.drawText(caption, cx - p.measureText(caption) / 2, mid(p, y, 21.6f), p);
     }
@@ -762,6 +823,9 @@ public class ClassicView extends View {
         changed();
     }
 
+    /** Preview hook: the toast that is up, or null. */
+    String toastForPreview() { return toast; }
+
     /** Preview hook: end the slide and drop the toast now, so a picture shows the screen at rest. */
     void settleForPreview() {
         leaving = null;
@@ -769,6 +833,22 @@ public class ClassicView extends View {
         removeCallbacks(clearToast);
         invalidate();
     }
+
+    /**
+     * Preview hook: stops the clock and moves it on by ms. From then on time only passes through this call, so a test
+     * can space wheel clicks to the millisecond and look at an animation at a chosen moment.
+     */
+    static void stepClockForPreview(long ms) { stopped = now() + Math.max(0, ms); }
+
+    /** Preview hook: the clock runs again, from where it stood (it never goes back). */
+    static void runClockForPreview() {
+        if (stopped < 0) return;
+        T0 = System.nanoTime() - stopped * 1000000L;
+        stopped = -1;
+    }
+
+    /** Preview hook: the period the redraw timer is set to, 0 when it is stopped. */
+    int tickForPreview() { return tickEvery; }
 
     /** Preview hook: highlight row i of the current list. */
     void selectForPreview(int i) {

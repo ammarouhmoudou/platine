@@ -57,6 +57,7 @@ final class SearchScreen extends Screen {
     private List<Entry> index;           // everything searchable, built at the first search
     private final List<Entry> hits = new ArrayList<Entry>();
     private int total;                   // matches found; hits holds the first MAX_RESULTS
+    private final Marquee marquee = new Marquee();               // the selected result when it is too long for its row
 
     SearchScreen(ClassicView v) { super(v, "Search"); }
 
@@ -118,6 +119,7 @@ final class SearchScreen extends Screen {
         hits.clear();
         total = 0;
         sel = first = 0;
+        marquee.reset();
         String q = fold(query.toString());
         if (q.length() == 0) return;
         if (index == null) index = buildIndex();
@@ -143,6 +145,7 @@ final class SearchScreen extends Screen {
         int n = sel + d;
         if (n < 0 || n >= hits.size()) return;
         sel = n;
+        marquee.reset();
         if (sel < first) first = sel;
         if (sel >= first + ROWS) first = sel - ROWS + 1;
     }
@@ -150,7 +153,7 @@ final class SearchScreen extends Screen {
     Screen open() {
         if (inList) return hits.isEmpty() ? null : open(hits.get(sel));
         if (key == RESULTS) {
-            if (hits.isEmpty()) v.toast(query.length() == 0 ? "Choose a letter first" : "No results");
+            if (hits.isEmpty()) v.toast(query.length() == 0 ? "Choose a letter first" : v.reading() ? MusicScreens.READING : "No results");
             else inList = true;
             return null;
         }
@@ -202,6 +205,8 @@ final class SearchScreen extends Screen {
         return true;
     }
 
+    int tickMs() { return marquee.tickMs(); }
+
     // ---- drawing ----
 
     void draw(Canvas c) {
@@ -214,7 +219,7 @@ final class SearchScreen extends Screen {
     private void queryLine(Canvas c) {
         Theme th = th();
         float right = ClassicView.REF_W - Theme.PAD_R;
-        if (query.length() > 0) {
+        if (query.length() > 0 && !v.reading()) {             // "0 results" would be a count of music not read yet
             String n = total > MAX_RESULTS ? MAX_RESULTS + " of " + total : total == 1 ? "1 result" : total + " results";
             Paint p = v.type(Theme.REGULAR, Theme.T_SMALL, th.dim);
             float nw = p.measureText(n);
@@ -294,10 +299,12 @@ final class SearchScreen extends Screen {
         Theme th = th();
         if (hits.isEmpty()) {
             if (query.length() == 0) message(c, null, "Turn the wheel to choose a letter", "Centre adds it, hold deletes the last one");
+            else if (v.reading()) message(c, MusicScreens.READING, "Nothing can be found before it is done", null);
             else message(c, "No results", "Hold the centre button to delete a letter", null);
             return;
         }
         boolean bar = hits.size() > ROWS;
+        marquee.begin();
         for (int k = 0; k < ROWS; k++) {
             int i = first + k;
             if (i >= hits.size()) break;
@@ -309,8 +316,9 @@ final class SearchScreen extends Screen {
             float kw = p.measureText(KIND[e.kind]);
             c.drawText(KIND[e.kind], right - kw, ClassicView.mid(p, y, Theme.ROW_H), p);
             p = v.type(Theme.REGULAR, Theme.T_ROW, on ? th.selText() : th.fg);
-            c.drawText(ClassicView.ellipsize(e.label, p, right - kw - 12 - Theme.PAD_L), Theme.PAD_L, ClassicView.mid(p, y, Theme.ROW_H), p);
+            marquee.draw(c, e.label, Theme.PAD_L, y, right - kw - 12 - Theme.PAD_L, p, i, on && !v.still && v.top() == this);
         }
+        marquee.end();
         if (bar) {
             // same scrollbar as the lists: hairline track, dim thumb
             float t = LIST_Y + 5, b = ClassicView.REF_H - 6, h = b - t;

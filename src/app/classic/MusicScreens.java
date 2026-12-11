@@ -24,9 +24,20 @@ final class MusicScreens {
     static final float GAP = 16;                            // least space between a title and the value on its right
     static final float TITLE_MAX = 320;                     // a title in the title bar must stop before the mark and the clock
     static final String NO_MUSIC = "Music you copy to the player shows here";
+    static final String READING = "Reading your music...";
 
     /** No music to list: nothing was found, or the demo of an empty player is on. */
     static boolean noMusic(ClassicView v) { return v.emptyLibrary || v.lib().albums.isEmpty(); }
+
+    /**
+     * The empty state of a music screen: a headline and a hint, as EmptyScreen. While the music is still being read
+     * for the first time (ClassicView.startReading) it says that instead: an empty list then does not mean an
+     * empty player.
+     */
+    static void nothing(ClassicView v, Canvas c, String headline, String hint) {
+        if (v.reading()) EmptyScreen.paint(v, c, READING, "");
+        else EmptyScreen.paint(v, c, headline, hint);
+    }
 
     static List<Library.Album> albums(ClassicView v) {
         return noMusic(v) ? new ArrayList<Library.Album>() : v.lib().albums;
@@ -89,7 +100,8 @@ final class MusicScreens {
     // ---- row styles ----
 
     /** A row that opens a list: the label from x, ">" when selected. */
-    static void labelRow(ClassicView v, Canvas c, String label, float x, float y, float w, boolean on) {
+    static void labelRow(ListScreen l, Canvas c, String label, float x, float y, float w, boolean on) {
+        ClassicView v = l.v;
         Theme th = v.th();
         float right = w - Theme.PAD_R;
         if (on) {
@@ -97,11 +109,12 @@ final class MusicScreens {
             right -= 9 + 3 + 8;
         }
         Paint p = v.type(Theme.REGULAR, Theme.T_ROW, on ? th.selText() : th.fg);
-        c.drawText(ClassicView.ellipsize(label, p, right - x), x, ClassicView.mid(p, y, Theme.ROW_H), p);
+        l.rowText(c, label, x, y, right - x, p, on);
     }
 
     /** A song: its title from x. The song that is loaded carries the play / pause mark on the right. */
-    static void songRow(ClassicView v, Canvas c, Library.Song s, float x, float y, float w, boolean on) {
+    static void songRow(ListScreen l, Canvas c, Library.Song s, float x, float y, float w, boolean on) {
+        ClassicView v = l.v;
         Theme th = v.th();
         float right = w - Theme.PAD_R;
         Playback pb = v.playback();
@@ -110,7 +123,7 @@ final class MusicScreens {
             right -= 9 + 10;
         }
         Paint p = v.type(Theme.REGULAR, Theme.T_ROW, on ? th.selText() : th.fg);
-        c.drawText(ClassicView.ellipsize(Library.label(s.title), p, right - x), x, ClassicView.mid(p, y, Theme.ROW_H), p);
+        l.rowText(c, Library.label(s.title), x, y, right - x, p, on);
     }
 
     /** The title bar's mark, 9 x 10 from (x, y): a triangle when playing, two bars when paused. */
@@ -130,7 +143,8 @@ final class MusicScreens {
     }
 
     /** An album: 30 px cover, title, and a value on the right (artist, year) when both fit; else ">" when selected. */
-    static void albumRow(ClassicView v, Canvas c, Library.Album a, String value, float y, float w, boolean on) {
+    static void albumRow(ListScreen l, Canvas c, Library.Album a, String value, float y, float w, boolean on) {
+        ClassicView v = l.v;
         Theme th = v.th();
         v.cover(c, a, Theme.PAD_L, y + (Theme.ROW_H - THUMB) / 2, THUMB);
         float right = w - Theme.PAD_R;
@@ -146,7 +160,7 @@ final class MusicScreens {
             right -= 9 + 3 + 8;
         }
         p.setColor(on ? th.selText() : th.fg);
-        c.drawText(ClassicView.ellipsize(title, p, right - TEXT_X), TEXT_X, base, p);
+        l.rowText(c, title, TEXT_X, y, right - TEXT_X, p, on);
     }
 
     // ---- base lists ----
@@ -165,11 +179,13 @@ final class MusicScreens {
 
         int count() { return names.size(); }
 
-        void row(Canvas c, int i, float y, float w, boolean on) { labelRow(v, c, names.get(i), Theme.PAD_L, y, w, on); }
+        void row(Canvas c, int i, float y, float w, boolean on) { labelRow(this, c, names.get(i), Theme.PAD_L, y, w, on); }
 
         Screen open() { return names.isEmpty() ? null : open(names.get(sel)); }
 
-        void empty(Canvas c) { EmptyScreen.paint(v, c, none, NO_MUSIC); }
+        String sortKey(int i) { return names.get(i); }      // the library hands these lists over A-Z
+
+        void empty(Canvas c) { nothing(v, c, none, NO_MUSIC); }
 
         void draw(Canvas c) {
             super.draw(c);
@@ -183,6 +199,7 @@ final class MusicScreens {
      */
     static class SongList extends ListScreen {
         final List<Library.Song> songs;
+        boolean byTitle;                                    // the songs are in A-Z order of their titles (see sortKey)
 
         SongList(ClassicView v, String title, List<Library.Song> songs) { this(v, title, songs, 0); }
 
@@ -193,7 +210,16 @@ final class MusicScreens {
 
         int count() { return songs.size(); }
 
-        void row(Canvas c, int i, float y, float w, boolean on) { songRow(v, c, songs.get(i), Theme.PAD_L, y, w, on); }
+        void row(Canvas c, int i, float y, float w, boolean on) { songRow(this, c, songs.get(i), Theme.PAD_L, y, w, on); }
+
+        String sortKey(int i) { return byTitle ? songs.get(i).title : null; }
+
+        /** A list cut out of Library.allSongs(), which is A-Z by title: a genre, a composer. */
+        static SongList byTitle(ClassicView v, String title, List<Library.Song> songs) {
+            SongList l = new SongList(v, title, songs);
+            l.byTitle = true;
+            return l;
+        }
 
         Screen open() {
             if (songs.isEmpty()) return null;
@@ -203,7 +229,7 @@ final class MusicScreens {
 
         void hold() { if (!songs.isEmpty()) addToOnTheGo(v, songs.get(sel)); }
 
-        void empty(Canvas c) { EmptyScreen.paint(v, c, "No songs", NO_MUSIC); }
+        void empty(Canvas c) { nothing(v, c, "No songs", NO_MUSIC); }
 
         void draw(Canvas c) {
             super.draw(c);
@@ -225,8 +251,8 @@ final class MusicScreens {
         int count() { return albums.size() + lead; }
 
         void row(Canvas c, int i, float y, float w, boolean on) {
-            if (i < lead) labelRow(v, c, "All Songs", TEXT_X, y, w, on);
-            else albumRow(v, c, albums.get(i - lead), albums.get(i - lead).year, y, w, on);
+            if (i < lead) labelRow(this, c, "All Songs", TEXT_X, y, w, on);
+            else albumRow(this, c, albums.get(i - lead), albums.get(i - lead).year, y, w, on);
         }
 
         Screen open() {
@@ -240,7 +266,7 @@ final class MusicScreens {
         /** Holding an album adds all of it. */
         void hold() { if (sel >= lead && sel - lead < albums.size()) addToOnTheGo(v, albums.get(sel - lead).songs); }
 
-        void empty(Canvas c) { EmptyScreen.paint(v, c, "No albums", NO_MUSIC); }
+        void empty(Canvas c) { nothing(v, c, "No albums", NO_MUSIC); }
 
         void draw(Canvas c) {
             super.draw(c);
@@ -261,24 +287,30 @@ final class ArtistsScreen extends MusicScreens.Names {
 /** Music > Albums: cover thumbnail, title, artist. Centre opens the album; holding it adds the whole album to On-The-Go. */
 final class AlbumsScreen extends ListScreen {
     private final List<Library.Album> albums;
+    private boolean byTitle = true;                         // A-Z by title: so the readers hand them over, the demo does not
 
     AlbumsScreen(ClassicView v) {
         super(v, "Albums");
         albums = MusicScreens.albums(v);
+        for (int i = 1; i < albums.size() && byTitle; i++) {
+            byTitle = albums.get(i - 1).title.compareToIgnoreCase(albums.get(i).title) <= 0;
+        }
     }
+
+    String sortKey(int i) { return byTitle ? albums.get(i).title : null; }
 
     int count() { return albums.size(); }
 
     void row(Canvas c, int i, float y, float w, boolean on) {
         Library.Album a = albums.get(i);
-        MusicScreens.albumRow(v, c, a, a.artist, y, w, on);
+        MusicScreens.albumRow(this, c, a, a.artist, y, w, on);
     }
 
     Screen open() { return albums.isEmpty() ? null : new AlbumSongsScreen(v, albums.get(sel)); }
 
     void hold() { if (!albums.isEmpty()) MusicScreens.addToOnTheGo(v, albums.get(sel).songs); }
 
-    void empty(Canvas c) { EmptyScreen.paint(v, c, "No albums", MusicScreens.NO_MUSIC); }
+    void empty(Canvas c) { MusicScreens.nothing(v, c, "No albums", MusicScreens.NO_MUSIC); }
 
     void draw(Canvas c) {
         super.draw(c);
@@ -288,7 +320,10 @@ final class AlbumsScreen extends ListScreen {
 
 /** Music > Songs: every song A-Z. */
 final class SongsScreen extends MusicScreens.SongList {
-    SongsScreen(ClassicView v) { super(v, "Songs", MusicScreens.songs(v)); }
+    SongsScreen(ClassicView v) {
+        super(v, "Songs", MusicScreens.songs(v));
+        byTitle = true;
+    }
 }
 
 /** Music > Genres, then the songs of one. Songs without the tag sit under "Unknown". */
@@ -297,7 +332,7 @@ final class GenresScreen extends MusicScreens.Names {
         super(v, "Genres", MusicScreens.noMusic(v) ? new ArrayList<String>() : v.lib().genres(), "No genres");
     }
 
-    Screen open(String name) { return new MusicScreens.SongList(v, name, v.lib().songsInGenre(name)); }
+    Screen open(String name) { return MusicScreens.SongList.byTitle(v, name, v.lib().songsInGenre(name)); }
 }
 
 /** Music > Composers, then the songs of one. Songs without the tag sit under "Unknown". */
@@ -306,7 +341,7 @@ final class ComposersScreen extends MusicScreens.Names {
         super(v, "Composers", MusicScreens.noMusic(v) ? new ArrayList<String>() : v.lib().composers(), "No composers");
     }
 
-    Screen open(String name) { return new MusicScreens.SongList(v, name, v.lib().songsBy(name)); }
+    Screen open(String name) { return MusicScreens.SongList.byTitle(v, name, v.lib().songsBy(name)); }
 }
 
 /** Music > Audiobooks. Centre plays one book on its own: the next button must not jump into another book. */
@@ -321,7 +356,7 @@ final class AudiobooksScreen extends MusicScreens.SongList {
         return new NowPlayingScreen(v);
     }
 
-    void empty(Canvas c) { EmptyScreen.paint(v, c, "Reading with your ears?", "No audiobooks yet\nPut MP3s in the Audiobooks folder"); }
+    void empty(Canvas c) { MusicScreens.nothing(v, c, "Reading with your ears?", "No audiobooks yet\nPut MP3s in the Audiobooks folder"); }
 }
 
 /**
@@ -354,7 +389,7 @@ final class AlbumSongsScreen extends MusicScreens.SongList {
             if (p.measureText(n) > MusicScreens.THUMB) p.setTextSize(Theme.T_SMALL);    // three digits and more
             c.drawText(n, Theme.PAD_L + MusicScreens.THUMB - p.measureText(n), ClassicView.mid(p, y, Theme.ROW_H), p);
         }
-        MusicScreens.songRow(v, c, s, MusicScreens.TEXT_X, y, w, on);
+        MusicScreens.songRow(this, c, s, MusicScreens.TEXT_X, y, w, on);
     }
 
     void empty(Canvas c) {

@@ -107,7 +107,7 @@ final class StationsScreen extends ListScreen {
         Paint p = v.type(Theme.REGULAR, Theme.T_ROW, col);
         float base = ClassicView.mid(p, y, Theme.ROW_H);
         c.drawText(Radio.freq(Radio.FREQ[st]), Theme.PAD_L, base, p);
-        c.drawText(ClassicView.ellipsize(Radio.STATION[st], p, right - Theme.PAD_L - 82), Theme.PAD_L + 82, base, p);
+        rowText(c, Radio.STATION[st], Theme.PAD_L + 82, y, right - Theme.PAD_L - 82, p, on);
     }
 
     Screen open() {

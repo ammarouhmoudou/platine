@@ -63,7 +63,8 @@ final class PlaylistsScreen extends MenuScreen {
 
     PlaylistsScreen(final ClassicView v) {
         super(v, "Playlists", false);
-        add(Item.opens(OnTheGo.NAME, () -> new OnTheGoScreen(v)).value(() -> String.valueOf(songs)));
+        // while the music is being read no saved song can be found yet: that is not a count of 0
+        add(Item.opens(OnTheGo.NAME, () -> new OnTheGoScreen(v)).value(() -> v.reading() ? "..." : String.valueOf(songs)));
         songs = OnTheGo.songs(v).size();
     }
 
@@ -76,7 +77,10 @@ final class PlaylistsScreen extends MenuScreen {
     }
 }
 
-/** The On-The-Go playlist: centre plays from that song, holding the centre removes it; the last row empties the list. */
+/**
+ * The On-The-Go playlist: centre plays from that song, holding the centre removes it; the last row empties the list,
+ * after a question (ConfirmScreen): there is no way to get the list back.
+ */
 final class OnTheGoScreen extends ListScreen {
     private final List<Library.Song> songs = new ArrayList<Library.Song>();
     private final List<Integer> at = new ArrayList<Integer>();      // where each listed song sits in the saved sources
@@ -128,16 +132,20 @@ final class OnTheGoScreen extends ListScreen {
             right -= sw + 12;
         }
         p = v.type(Theme.REGULAR, Theme.T_ROW, on ? th.selText() : th.fg);
-        c.drawText(ClassicView.ellipsize(title, p, right - Theme.PAD_L), Theme.PAD_L, ClassicView.mid(p, y, Theme.ROW_H), p);
+        rowText(c, title, Theme.PAD_L, y, right - Theme.PAD_L, p, on);
     }
 
     Screen open() {
         if (songs.isEmpty()) return null;
         if (clearRow(sel)) {
-            OnTheGo.save(v, new ArrayList<String>());               // sources the library does not know go too
-            rebuild();
-            v.toast("Playlist cleared");
-            return null;
+            int n = songs.size();
+            return new ConfirmScreen(v, "Clear Playlist", "Clear " + OnTheGo.NAME + "?",
+                    (n == 1 ? "1 song leaves" : n + " songs leave") + " the playlist\nYour music is not touched",
+                    "Clear Playlist", () -> {
+                        OnTheGo.save(v, new ArrayList<String>());   // sources the library does not know go too
+                        v.pop();                                    // back here: onShow() finds the list empty
+                        v.toast("Playlist cleared");
+                    });
         }
         v.playback().play(songs, sel);
         return new NowPlayingScreen(v);
@@ -153,7 +161,11 @@ final class OnTheGoScreen extends ListScreen {
         v.toast("Removed from " + OnTheGo.NAME);
     }
 
-    void empty(Canvas c) { EmptyScreen.paint(v, c, OnTheGo.NAME + " is empty", "Hold the centre button on any song to add it"); }
+    // The second line: an album held in a list goes in whole, and only Settings > Controls says so besides this.
+    void empty(Canvas c) {
+        MusicScreens.nothing(v, c, OnTheGo.NAME + " is empty",
+                "Hold the centre button on any song to add it\nOn an album in a list, it adds the whole album");
+    }
 
     void draw(Canvas c) {
         super.draw(c);

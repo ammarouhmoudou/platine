@@ -89,6 +89,25 @@ final class MediaLibrary {
         }
     }
 
+    /**
+     * Is the system's media scanner going over the storage right now (after boot, after music was copied)?
+     * An index that is empty or closed then only means "not yet". false when that cannot be asked.
+     */
+    static boolean scannerRunning(Context ctx) {
+        try {
+            Cursor c = ctx.getContentResolver().query(MediaStore.getMediaScannerUri(),
+                    new String[]{ MediaStore.MEDIA_SCANNER_VOLUME }, null, null, null);
+            if (c == null) return false;                     // the answer of a scanner at rest
+            try {
+                return c.getCount() > 0;
+            } finally {
+                c.close();
+            }
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     /** The tags of everything on the player, without covers. null = nothing found, or the index cannot be read. */
     static MediaLibrary read(Context ctx) {
         try {

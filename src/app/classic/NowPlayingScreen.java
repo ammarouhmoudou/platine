@@ -56,7 +56,7 @@ final class NowPlayingScreen extends Screen {
         Playback pb = v.playback();
         Library.Song song = pb.current();
         if (song == null) {
-            if (v.lib().allSongs().isEmpty()) EmptyScreen.paint(v, c, "It's too quiet in here", "There is no music on the player yet");
+            if (v.lib().allSongs().isEmpty()) MusicScreens.nothing(v, c, "It's too quiet in here", "There is no music on the player yet");
             else EmptyScreen.paint(v, c, "It's too quiet in here", "Nothing playing: pick a song in Music\nor choose Shuffle Songs");
             return;
         }

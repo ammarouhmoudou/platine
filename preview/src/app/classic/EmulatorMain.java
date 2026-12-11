@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
  *   GET /            the page with the device and its click wheel (preview/web/emulator.html)
  *   GET /frame       a PNG of the screen, or 204 when the page already has it (?have=<X-Frame of the picture it
  *                    shows>, ?force=1, ?scale=1|2)
- *   GET /key?k=...   up, down, select, hold, back, play, next, prev, pause, resume, reboot
+ *   GET /key?k=...   up, down, select, hold, back, holdmenu, play, next, prev, pause, resume, reboot
  *   GET /audio/<n>   file number n of the scanned library (byte ranges, so the browser can seek)
  *   GET /report?...  the page's audio element: where it is, how long the song is, whether it ended
  * Settings are kept in prefs.properties under -Dclassic.home (.emulator), the stand-in for SharedPreferences.
@@ -307,6 +307,7 @@ public class EmulatorMain {
                 case "select": view.select(); break;
                 case "hold": view.hold(); break;
                 case "back": view.back(); break;
+                case "holdmenu": view.holdMenu(); break;
                 case "play": view.playPause(); break;
                 case "next": view.next(); break;
                 case "prev": view.previous(); break;

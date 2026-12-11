@@ -7,7 +7,18 @@ import android.graphics.Paint;
 abstract class ListScreen extends Screen {
     static final float FOOT = 42;       // height of the standard footer, see footer()
 
+    // ---- wheel acceleration: a fast, steady turn in a long list moves several rows per click ----
+    static final int ACCEL_MIN_ROWS = 48;   // shorter lists (six screens of rows) never speed up: every menu, most albums
+    static final long ACCEL_GAP_MS = 80;    // a click this soon after the last one, the same way, counts as fast
+    static final int ACCEL_RUN = 6;         // fast clicks in a row before the step doubles: 1, 2, 4, 8 ... rows per click
+    static final int ACCEL_CROSS = 48;      // top speed: the whole list in about this many clicks (2,000 songs = 41 rows a click)
+    static final long LETTER_MS = 700;      // the letter over an A-Z list stays this long after the last sped-up click
+
     int sel, first;
+    private int run, lastDir;           // fast clicks in a row so far, and the way the last click went
+    private long lastWheel;             // when it came, on the view's clock
+    private long letterUntil;           // the letter shows until then
+    private final Marquee marquee = new Marquee();      // the selected row's text when it is too long, see rowText()
     final boolean split;                // list on the left 240 px, pane on the right (see pane())
     final float foot;                   // space kept free under the rows (FOOT for the standard footer)
 
@@ -29,13 +40,58 @@ abstract class ListScreen extends Screen {
     /** Drawn instead of the rows when count() is 0, e.g. EmptyScreen.paint(v, c, headline, hint). */
     void empty(Canvas c) { }
 
+    /**
+     * Lists in A-Z order: the text row i is sorted by. Its first letter shows large over the list while the wheel
+     * is sped up. null (the default) = the rows are in another order, so no letter is shown.
+     */
+    String sortKey(int i) { return null; }
+
     int visible() { return (int) ((ClassicView.REF_H - Theme.TITLE_H - foot) / Theme.ROW_H); }
 
     void wheel(int d) {
-        int n = sel + d;
-        if (n < 0 || n >= count()) return;      // stops at the ends, no wrap
-        sel = n;
+        long now = ClassicView.now();
+        // a slow click, or one the other way, ends the run: a slow turn is one row per click, always
+        run = d == lastDir && now - lastWheel <= ACCEL_GAP_MS ? run + 1 : 0;
+        lastDir = d;
+        lastWheel = now;
+        if (count() == 0) return;
+        int step = step(), was = sel;
+        sel = Math.max(0, Math.min(count() - 1, sel + d * step));          // stops at the ends, no wrap
         scroll();
+        if (sel != was) marquee.reset();
+        if (step > 1 && sortKey(sel) != null) letterUntil = now + LETTER_MS;
+    }
+
+    /** Rows the click that just came moves: 1, unless the list is long and the wheel has been turning fast. */
+    int step() {
+        int n = count();
+        if (n < ACCEL_MIN_ROWS) return 1;
+        int top = Math.max(2, n / ACCEL_CROSS);
+        return Math.min(top, 1 << Math.min(run / ACCEL_RUN, 16));
+    }
+
+    /** The letter to show over the list right now: the selected row's, in capitals; "#" for a digit or a sign. null = none. */
+    String letter() {
+        if (ClassicView.now() >= letterUntil || sel < 0 || sel >= count()) return null;
+        String key = sortKey(sel);
+        if (key == null) return null;
+        key = key.trim();
+        int cp = key.length() == 0 ? '#' : key.codePointAt(0);
+        return Character.isLetter(cp) ? new String(Character.toChars(Character.toUpperCase(cp))) : "#";
+    }
+
+    /**
+     * A row's main text from x, at most max wide: cut with "…" when it is longer. On the selected row a text that is
+     * cut becomes a marquee (it rests, then slides left and comes round). Use it once per row, in row().
+     */
+    void rowText(Canvas c, String t, float x, float y, float max, Paint p, boolean on) {
+        marquee.draw(c, t, x, y, max, p, sel, on && !v.still && v.top() == this);
+    }
+
+    /** Redraws only for what moves: one when the letter has to go, and the marquee's. A list at rest asks for none. */
+    int tickMs() {
+        int letter = (int) Math.max(0, letterUntil - ClassicView.now()), text = marquee.tickMs();
+        return letter == 0 ? text : text == 0 ? letter : Math.min(letter, text);
     }
 
     /** Keeps sel inside the list and on screen. Call it after the content changed. */
@@ -51,6 +107,7 @@ abstract class ListScreen extends Screen {
         Theme th = th();
         float w = split ? Theme.SPLIT_X : ClassicView.REF_W;
         if (count() == 0) empty(c);
+        marquee.begin();
         for (int k = 0; k < visible(); k++) {
             int i = first + k;
             if (i >= count()) break;
@@ -59,6 +116,7 @@ abstract class ListScreen extends Screen {
             if (on) v.fill(c, th.selFill(), 0, y, w, y + Theme.ROW_H);
             row(c, i, y, w, on);
         }
+        marquee.end();
         if (split) {
             float x = Theme.SPLIT_X, top = Theme.TITLE_H;
             c.save();
@@ -68,6 +126,19 @@ abstract class ListScreen extends Screen {
             c.restore();
             v.fill(c, th.hair, x, top, x + Theme.HAIR, ClassicView.REF_H);
         }
+        String letter = letter();
+        if (letter != null) letterBox(c, letter, w);
+    }
+
+    /** The letter in a solid square in the colours of the selection bar, centred on the rows. */
+    private void letterBox(Canvas c, String letter, float w) {
+        Theme th = th();
+        float L = Theme.LETTER_BOX, e = Theme.LETTER_EDGE;
+        float x = (w - L) / 2, y = Theme.TITLE_H + (ClassicView.REF_H - Theme.TITLE_H - foot - L) / 2;
+        v.fill(c, th.bg, x - e, y - e, x + L + e, y + L + e);
+        v.fill(c, th.selFill(), x, y, x + L, y + L);
+        Paint p = v.type(Theme.STRONG, Theme.T_LETTER, th.selText());
+        c.drawText(letter, x + (L - p.measureText(letter)) / 2, ClassicView.mid(p, y, L), p);
     }
 
     /** Scrollbar on the right edge, only when the list is longer than the screen: hairline track, dim thumb (solid). */

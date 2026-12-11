@@ -59,7 +59,7 @@ final class AlbumFlowScreen extends Screen {
     void draw(Canvas c) {
         Theme th = th();
         List<Library.Album> albums = v.lib().albums;
-        if (albums.isEmpty()) { EmptyScreen.paint(v, c, "No albums", "Music you copy to the player shows here"); return; }
+        if (albums.isEmpty()) { MusicScreens.nothing(v, c, "No albums", MusicScreens.NO_MUSIC); return; }
         float cx = 240, cy = Theme.TITLE_H + 118, pos = pos();
         if (pos != flow) v.postInvalidateOnAnimation();
 

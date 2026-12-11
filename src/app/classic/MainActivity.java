@@ -32,6 +32,7 @@ public class MainActivity extends Activity implements Host {
     static final int WHEEL_RIGHT = 22;   // clockwise: move down / next
 
     private static final int RESCAN_MS = 3000;   // quiet time after the last change in the media index before reading it
+    private static final int READING_MAX_MS = 120000;    // longest "Reading your music..." stays up with nothing found
 
     /** The Activity that is alive, for MediaButtons (keys pressed with the screen off). Main thread only. */
     static MainActivity live;
@@ -40,7 +41,8 @@ public class MainActivity extends Activity implements Host {
     private SharedPreferences prefs;
     private AndroidPlayer player;
     private AudioManager audio;
-    private boolean longPressed;
+    private boolean longPressed;             // the centre press that is down has already acted as a hold
+    private boolean menuHeld;                // the same for the Menu button
 
     private boolean scanning, scanAgain;     // one read of the media index at a time
     private String shown = "";               // fingerprint of the index the library on screen was read from ("" = demo)
@@ -62,6 +64,11 @@ public class MainActivity extends Activity implements Host {
     private final Runnable rescan = new Runnable() {
         public void run() { if (!gone) loadMusic(); }
     };
+    // "Reading your music..." waits for the system's scanner when the index is still empty. Should the scanner never
+    // say it has finished, the wait ends here: the demo library, as before, and a later scan still replaces it.
+    private final Runnable readingOver = new Runnable() {
+        public void run() { if (!gone) view.doneReading(); }
+    };
     private final ContentObserver indexWatch = new ContentObserver(ui) {
         @Override public void onChange(boolean selfChange) {
             ui.removeCallbacks(rescan);
@@ -80,6 +87,8 @@ public class MainActivity extends Activity implements Host {
         player = new AndroidPlayer(this);
         view = new ClassicView(this);
         view.setHost(this);                                 // the view reads its saved settings through the host
+        view.startReading();                                // nothing to list until loadMusic() has an answer
+        ui.postDelayed(readingOver, READING_MAX_MS);
         player.setOnChange(new Runnable() {                 // paused by a call for focus, unplugged headphones, a bad file
             public void run() { view.playbackChanged(); }
         });
@@ -97,7 +106,10 @@ public class MainActivity extends Activity implements Host {
     }
 
     // ---- music: read off the UI thread. An index that cannot be read keeps what is shown; a player that never
-    //      had music keeps the demo; music that was there and is all gone leaves an empty library ----
+    //      had music gets the demo; music that was there and is all gone leaves an empty library.
+    //      Until the first answer the view says "Reading your music..." (startReading in onCreate), and goes on
+    //      saying it while nothing is found but the system's scanner is still at work: its "finished" broadcast
+    //      brings the next read ----
 
     private void loadMusic() {
         if (scanning) { scanAgain = true; return; }
@@ -110,12 +122,14 @@ public class MainActivity extends Activity implements Host {
                 final boolean same = now == null || now.equals(had);
                 final boolean emptied = !same && now.equals(MediaLibrary.NONE);
                 final MediaLibrary found = same || emptied ? null : MediaLibrary.read(app);
+                final boolean coming = found == null && MediaLibrary.scannerRunning(app);
                 runOnUiThread(new Runnable() {
                     public void run() {
                         scanning = false;
                         if (gone) return;
                         if (found != null) { shown = now; show(found); }
                         else if (emptied && had.length() > 0) { shown = now; showNone(); }
+                        else if (!coming) view.doneReading();       // nothing on its way; does nothing once a library is shown
                         if (scanAgain) { scanAgain = false; loadMusic(); }
                     }
                 });
@@ -205,8 +219,9 @@ public class MainActivity extends Activity implements Host {
                 if (event.getRepeatCount() == 0) { event.startTracking(); longPressed = false; }
                 return true;
             case KeyEvent.KEYCODE_BACK:            // the MENU button on the ring
-                // a held key repeats every 50 ms: one press is one screen back, however long it lasts
-                if (event.getRepeatCount() == 0) view.back();
+                // act on release, like the centre: held, it goes straight to the main menu and must not go back
+                // one screen first. A held key repeats every 50 ms; only the first event starts the press.
+                if (event.getRepeatCount() == 0) { event.startTracking(); menuHeld = false; }
                 return true;                       // a home screen never exits on Back
             case KeyEvent.KEYCODE_VOLUME_UP:       // a headset remote: the same volume as the wheel, so the level
             case KeyEvent.KEYCODE_VOLUME_DOWN:     // shown and the one set again at the next song follow it
@@ -267,6 +282,11 @@ public class MainActivity extends Activity implements Host {
             view.hold();
             return true;
         }
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            menuHeld = true;
+            view.holdMenu();
+            return true;
+        }
         return super.onKeyLongPress(keyCode, event);
     }
 
@@ -277,6 +297,13 @@ public class MainActivity extends Activity implements Host {
             // was cancelled, must not open the highlighted row.
             if (!longPressed && event.isTracking() && !event.isCanceled()) view.select();
             longPressed = false;
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            // The same rule as the centre. It also ends here: passed on, the release of a tracked Back would
+            // close the Activity, and a home screen never exits.
+            if (!menuHeld && event.isTracking() && !event.isCanceled()) view.back();
+            menuHeld = false;
             return true;
         }
         // Handled on the way down. Left alone, the release would go on to the audio service (media keys) or bring
@@ -309,6 +336,7 @@ public class MainActivity extends Activity implements Host {
         if (live == this) live = null;
         MediaButtons.giveUp(this, audio);          // only here: paused or without focus, Play must still reach us
         ui.removeCallbacks(rescan);
+        ui.removeCallbacks(readingOver);
         getContentResolver().unregisterContentObserver(indexWatch);
         unregisterReceiver(scanReceiver);
         view.release();                            // stops the timers and pauses the queue

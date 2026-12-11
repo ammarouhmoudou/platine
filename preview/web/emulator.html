@@ -65,7 +65,7 @@
   <dl>
     <dt><kbd>&uarr;</kbd> <kbd>&darr;</kbd></dt><dd>scroll (or mouse wheel)</dd>
     <dt><kbd>Enter</kbd></dt><dd>centre &middot; hold &frac12; s = hold</dd>
-    <dt><kbd>Esc</kbd></dt><dd>Menu (back)</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Menu (back) &middot; hold &frac12; s = main menu</dd>
     <dt><kbd>Space</kbd></dt><dd>play / pause</dd>
     <dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd>previous / next</dd>
     <dt>Media keys</dt><dd>play / pause, previous, next (the keyboard's or the headphones')</dd>
@@ -102,17 +102,35 @@ center.addEventListener('pointerdown', e => { e.stopPropagation(); center.setPoi
 center.addEventListener('pointerup', e => { e.stopPropagation(); centreUp(); });
 center.addEventListener('pointercancel', () => { clearTimeout(holdTimer); holdTimer = null; center.classList.remove('down'); });
 
-// ring: dragging turns it (one step per 15 degrees, clockwise = down); a tap presses the zone under it
+// Menu: the same rule. A short press goes back one screen on release; held for half a second = straight to the
+// main menu, and the release then does nothing.
+let menuTimer = null, menuHeld = false;
+function menuDown() {
+  if (menuTimer !== null && !menuHeld) return;   // one press at a time; a hold whose release never came (focus lost) starts over
+  clearTimeout(menuTimer); menuHeld = false;
+  menuTimer = setTimeout(() => { menuHeld = true; send('holdmenu'); }, 500);
+}
+function menuUp() {
+  if (menuTimer === null) return;
+  clearTimeout(menuTimer); menuTimer = null;
+  if (!menuHeld) send('back');
+}
+function menuCancel() { clearTimeout(menuTimer); menuTimer = null; }
+
+// ring: dragging turns it (one step per 15 degrees, clockwise = down); a tap presses the zone under it,
+// and a press that stays on MENU is the Menu button held
 const STEP = 15;
 let drag = null;
 function angle(e) {
   const r = wheel.getBoundingClientRect();
   return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
 }
+function zoneAt(a) { return a >= -135 && a < -45 ? 'back' : a >= 45 && a < 135 ? 'play' : (a >= -45 && a < 45) ? 'next' : 'prev'; }
 wheel.addEventListener('pointerdown', e => {
   wheel.setPointerCapture(e.pointerId);
   const a = angle(e);
   drag = { last: a, start: a, acc: 0, moved: 0 };
+  if (zoneAt(a) === 'back') menuDown();
 });
 wheel.addEventListener('pointermove', e => {
   if (!drag) return;
@@ -120,19 +138,21 @@ wheel.addEventListener('pointermove', e => {
   let d = a - drag.last;
   if (d > 180) d -= 360; else if (d < -180) d += 360;
   drag.last = a; drag.acc += d; drag.moved += Math.abs(d);
+  if (drag.moved >= 6 && !menuHeld) menuCancel();   // it is a turn of the wheel, not a press on MENU
   while (drag.acc >= STEP) { send('down'); drag.acc -= STEP; }
   while (drag.acc <= -STEP) { send('up'); drag.acc += STEP; }
 });
 wheel.addEventListener('pointerup', () => {
   if (drag && drag.moved < 6) {
-    const a = drag.start;
-    const zone = a >= -135 && a < -45 ? 'back' : a >= 45 && a < 135 ? 'play' : (a >= -45 && a < 45) ? 'next' : 'prev';
+    const zone = zoneAt(drag.start);
     wheel.classList.add('flash'); setTimeout(() => wheel.classList.remove('flash'), 120);
-    send(zone);
+    if (zone === 'back') menuUp(); else send(zone);
+  } else {
+    menuCancel();
   }
   drag = null;
 });
-wheel.addEventListener('pointercancel', () => { drag = null; });
+wheel.addEventListener('pointercancel', () => { drag = null; menuCancel(); });
 
 let wheelAcc = 0;
 document.addEventListener('wheel', e => {
@@ -142,13 +162,15 @@ document.addEventListener('wheel', e => {
   while (wheelAcc <= -40) { send('up'); wheelAcc += 40; }
 }, { passive: false });
 
-const KEYS = { ArrowUp: 'up', ArrowDown: 'down', Escape: 'back', Backspace: 'back', ' ': 'play', ArrowLeft: 'prev', ArrowRight: 'next' };
+const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ' ': 'play', ArrowLeft: 'prev', ArrowRight: 'next' };
+const isMenu = e => e.key === 'Escape' || e.key === 'Backspace';
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) centreDown(); return; }
+  if (isMenu(e)) { e.preventDefault(); if (!e.repeat) menuDown(); return; }
   const k = KEYS[e.key];
   if (k) { e.preventDefault(); if (!(e.repeat && k !== 'up' && k !== 'down')) send(k); }   // a held key repeats for the wheel only, as on the device
 });
-document.addEventListener('keyup', e => { if (e.key === 'Enter') centreUp(); });
+document.addEventListener('keyup', e => { if (e.key === 'Enter') centreUp(); else if (isMenu(e)) menuUp(); });
 
 document.getElementById('reboot').onclick = e => { e.target.blur(); send('reboot'); };
 document.getElementById('pixels').onclick = e => {

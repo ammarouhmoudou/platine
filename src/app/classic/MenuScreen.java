@@ -40,7 +40,7 @@ class MenuScreen extends ListScreen {
             right -= 9 + 3 + 8;
         }
         Paint p = v.type(Theme.REGULAR, Theme.T_ROW, on ? th.selText() : th.fg);
-        c.drawText(ClassicView.ellipsize(it.label, p, right - Theme.PAD_L), Theme.PAD_L, ClassicView.mid(p, y, Theme.ROW_H), p);
+        rowText(c, it.label, Theme.PAD_L, y, right - Theme.PAD_L, p, on);
     }
 
     Screen open() {
