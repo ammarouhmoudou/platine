@@ -117,7 +117,7 @@ public class ClassicView extends View {
     /**
      * The host starts reading the music, which can take a moment (the Y1's media index). Until setLibrary() or
      * doneReading() there is nothing to list, and that is not "no music": the music screens say
-     * "Reading your music..." (MusicScreens.nothing) and the demo is not shown as if it were on the player.
+     * "Reading your music…" (MusicScreens.nothing) and the demo is not shown as if it were on the player.
      */
     void startReading() {
         reading = true;

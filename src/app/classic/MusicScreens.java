@@ -24,7 +24,7 @@ final class MusicScreens {
     static final float GAP = 16;                            // least space between a title and the value on its right
     static final float TITLE_MAX = 320;                     // a title in the title bar must stop before the mark and the clock
     static final String NO_MUSIC = "Music you copy to the player shows here";
-    static final String READING = "Reading your music...";
+    static final String READING = "Reading your music…";
 
     /** No music to list: nothing was found, or the demo of an empty player is on. */
     static boolean noMusic(ClassicView v) { return v.emptyLibrary || v.lib().albums.isEmpty(); }

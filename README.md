@@ -9,7 +9,7 @@
 
 <img alt="version 0.1" src="https://img.shields.io/badge/version-0.1-0d0d0d?style=flat-square&labelColor=f2efe8">
 <img alt="Android 4.2, API 17" src="https://img.shields.io/badge/android-4.2%20%C2%B7%20API%2017-0d0d0d?style=flat-square&labelColor=f2efe8">
-<img alt="APK about 80 KB" src="https://img.shields.io/badge/apk-~80%20KB-0d0d0d?style=flat-square&labelColor=f2efe8">
+<img alt="APK about 85 KB" src="https://img.shields.io/badge/apk-~85%20KB-0d0d0d?style=flat-square&labelColor=f2efe8">
 <img alt="no Gradle, no frameworks" src="https://img.shields.io/badge/build-no%20Gradle-0d0d0d?style=flat-square&labelColor=f2efe8">
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0d0d0d?style=flat-square&labelColor=f2efe8"></a>
 
@@ -142,21 +142,18 @@ and choose Platine as the home app when the player asks. The package is `app.cla
   a real library, an empty one and a player still reading its music, and fails on any crash or row that does nothing.
   It then plays a few paths button by button and checks the result (Clear Playlist asks first, Menu held goes home,
   a fast turn crosses a long list, a long title slides and then stops asking for redraws, each button does what the
-  Controls page says, each setting changes something except Language, which has one choice, "Reading your music..."
+  Controls page says, each setting changes something except Language, which has one choice, "Reading your music…"
   shows only while the music is read).
   `.\crawl.ps1` runs it.
 
 ## Status
 
 Verified on a PC:
-- the emulator: real playback, every menu row, both looks;
-- the APK builds (about 80 KB).
-
-Not tried in a browser yet: Menu held on the emulator page (Esc, Backspace or the ring's MENU zone). The crawler
-holds Menu on the shared code, not through the page.
+- the emulator: real playback, every menu row, both looks, Menu short and held from the keyboard and the wheel;
+- the APK builds (about 85 KB).
 
 **Not verified on a real Y1 yet**: playback through Android's MediaPlayer, the music index and covers, how long
-"Reading your music..." stays up while that index is read, the centre-button and Menu long presses, media buttons
+"Reading your music…" stays up while that index is read, the centre-button and Menu long presses, media buttons
 with the screen off, how fast the real wheel has to turn before long lists speed up, how smoothly a long title
 slides, how the TN screen renders the two looks, and how the player draws the app icon (the mark, built from flat
 shapes in `res/drawable/ic_launcher.xml`).

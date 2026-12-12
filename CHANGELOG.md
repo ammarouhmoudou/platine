@@ -16,7 +16,8 @@ The app still reports version 0.1.
   keeps playing. A short press is still one screen back. Screen Lock stays locked, and the result list of Search
   goes back to its letters first. *On the Y1 this depends on the Menu button reporting a long press: not checked.*
   The emulator page follows: Esc, Backspace or the ring's MENU zone held for half a second, and a short press now
-  goes back when it is released. *The page's part has not been tried in a browser yet.*
+  goes back when it is released. Tried in a browser on 13 Dec: short and held Esc and Backspace, a tap and a hold on
+  the MENU zone, and a turn of the wheel that starts on MENU (it scrolls, it does not go back).
 - **Faster wheel in long lists.** In a list of 48 rows or more, a fast, steady turn moves several rows per click,
   up to the whole list in about 48 clicks. A slow click or a change of direction is one row again at once.
   Short menus, the volume, the tuner and Search keep one step per click. *The 80 ms that count as "fast" are a
@@ -27,7 +28,7 @@ The app still reports version 0.1.
   three times, then rests. Rows that fit, and rows that are not selected, do not move. *How smooth it is on the
   Y1's screen is not checked.*
 - **Controls page.** Settings > Controls says what every button does, pressed or held.
-- **"Reading your music..."** While the player reads its music for the first time after starting, the music
+- **"Reading your music…"** While the player reads its music for the first time after starting, the music
   screens say so, instead of listing the demo albums or claiming that the player is empty. An empty player and a
   player that is still reading no longer look the same. *The reading itself only happens on the Y1 (the media
   index), so how long this stays up there is not checked; in the emulator the state is reached by the crawler only.*

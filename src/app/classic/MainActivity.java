@@ -32,7 +32,7 @@ public class MainActivity extends Activity implements Host {
     static final int WHEEL_RIGHT = 22;   // clockwise: move down / next
 
     private static final int RESCAN_MS = 3000;   // quiet time after the last change in the media index before reading it
-    private static final int READING_MAX_MS = 120000;    // longest "Reading your music..." stays up with nothing found
+    private static final int READING_MAX_MS = 120000;    // longest "Reading your music…" stays up with nothing found
 
     /** The Activity that is alive, for MediaButtons (keys pressed with the screen off). Main thread only. */
     static MainActivity live;
@@ -64,7 +64,7 @@ public class MainActivity extends Activity implements Host {
     private final Runnable rescan = new Runnable() {
         public void run() { if (!gone) loadMusic(); }
     };
-    // "Reading your music..." waits for the system's scanner when the index is still empty. Should the scanner never
+    // "Reading your music…" waits for the system's scanner when the index is still empty. Should the scanner never
     // say it has finished, the wait ends here: the demo library, as before, and a later scan still replaces it.
     private final Runnable readingOver = new Runnable() {
         public void run() { if (!gone) view.doneReading(); }
@@ -107,7 +107,7 @@ public class MainActivity extends Activity implements Host {
 
     // ---- music: read off the UI thread. An index that cannot be read keeps what is shown; a player that never
     //      had music gets the demo; music that was there and is all gone leaves an empty library.
-    //      Until the first answer the view says "Reading your music..." (startReading in onCreate), and goes on
+    //      Until the first answer the view says "Reading your music…" (startReading in onCreate), and goes on
     //      saying it while nothing is found but the system's scanner is still at work: its "finished" broadcast
     //      brings the next read ----
 

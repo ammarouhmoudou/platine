@@ -413,8 +413,8 @@ final class AboutScreen extends TextScreen {
         pair("Platine", "Version " + SettingsScreen.VERSION);
         pair("By", LegalScreen.AUTHOR);
         boolean reading = v.reading();              // nothing is counted yet: "0" would be wrong
-        pair("Albums", reading ? "..." : String.valueOf(none ? 0 : lib.albums.size()));
-        pair("Songs", reading ? "..." : String.valueOf(none ? 0 : lib.songCount()));
+        pair("Albums", reading ? "…" : String.valueOf(none ? 0 : lib.albums.size()));
+        pair("Songs", reading ? "…" : String.valueOf(none ? 0 : lib.songCount()));
         if (!none && !lib.audiobooks.isEmpty()) pair("Audiobooks", String.valueOf(lib.audiobooks.size()));
         pair("Theme", v.th().name);
         pair("Screen", ClassicView.REF_W + " x " + ClassicView.REF_H);

@@ -64,7 +64,7 @@ final class PlaylistsScreen extends MenuScreen {
     PlaylistsScreen(final ClassicView v) {
         super(v, "Playlists", false);
         // while the music is being read no saved song can be found yet: that is not a count of 0
-        add(Item.opens(OnTheGo.NAME, () -> new OnTheGoScreen(v)).value(() -> v.reading() ? "..." : String.valueOf(songs)));
+        add(Item.opens(OnTheGo.NAME, () -> new OnTheGoScreen(v)).value(() -> v.reading() ? "…" : String.valueOf(songs)));
         songs = OnTheGo.songs(v).size();
     }
 
