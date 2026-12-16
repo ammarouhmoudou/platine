@@ -133,11 +133,15 @@ public class ClassicView extends View {
         lib = l;
         flow = -1;
         playback.carry(l);                           // the queue held songs of the old library
-        boolean booting = stack.peek() instanceof BootScreen;
+        // The boot mark and Screen Lock do not show the library, so they stay on top as they are: the mark keeps
+        // spinning from where it was, and a locked player stays locked when its music is read again.
+        Screen top = stack.peek();
+        boolean keep = top instanceof BootScreen || top instanceof ScreenLockScreen;
+        if (top != null && !keep) top.onHide();
         stack.clear();                               // lists built from the old library are stale
         leaving = null;
         stack.push(Menus.main(this));
-        if (booting) stack.push(new BootScreen(this)); else stack.peek().onShow();
+        if (keep) stack.push(top); else stack.peek().onShow();
         changed();
     }
 

@@ -33,6 +33,15 @@ The app still reports version 0.1.
   player that is still reading no longer look the same. *The reading itself only happens on the Y1 (the media
   index), so how long this stays up there is not checked; in the emulator the state is reached by the crawler only.*
 
+### Fixed
+
+- **Screen Lock stays locked when the music is read again.** A change in the player's music index used to send
+  the player back to the main menu, unlocked, and during start-up it made the boot mark start its spin over.
+  The lock and the boot mark now stay as they are, on top of the new main menu. Any other screen still goes back
+  to the main menu; a game that is cut short this way is lost, but a best score made in it is kept. *The index
+  only changes on the Y1 (new music copied over, the scanner finishing), so this has not been seen on a player;
+  in the emulator the state is reached by the crawler only.*
+
 ### Changed
 
 - **Clear Playlist asks first.** Clearing On-The-Go opens a question with Cancel highlighted; only the

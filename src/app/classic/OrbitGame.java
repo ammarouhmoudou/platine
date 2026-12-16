@@ -74,7 +74,7 @@ final class OrbitGame extends Screen {
         return null;
     }
 
-    /** Leaving (Menu): pause, and keep a best score made so far. */
+    /** Leaving (Menu, or the screen is thrown away by new music): pause, and keep a best score made so far. */
     void onHide() {
         if (state == PLAY) state = PAUSED;
         keepBest();

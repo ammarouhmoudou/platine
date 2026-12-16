@@ -757,6 +757,55 @@ public class NavCrawl {
         v.startReading();
         v.doneReading();
         check(!v.reading() && v.lib().demo && v.depth() == 1, "nothing found: the demo library is shown, from the main menu");
+
+        // music that is read again under Screen Lock leaves the player locked
+        press("Extras"); press("Screen Lock");
+        Screen lock = v.top();
+        check(lock instanceof ScreenLockScreen, "Extras > Screen Lock locks the player");
+        v.setLibrary(Library.of(found));
+        check(v.top() == lock && v.depth() == 2 && !v.lib().demo, "music that arrives under Screen Lock leaves it locked");
+        v.wheel(+1); v.select(); v.back(); v.playPause();
+        check(v.top() == lock && !v.playback().hasSong(), "and the buttons are still ignored");
+        v.startReading();
+        check(v.top() == lock, "a new read under Screen Lock leaves it locked too");
+        v.setLibrary(Library.of(found));
+        boolean locked = v.top() == lock && v.depth() == 2;
+        v.hold();
+        check(locked && v.depth() == 1 && v.top() instanceof MenuScreen, "holding the centre then unlocks, onto the main menu");
+        musicBody("Songs");
+        check(((ListScreen) v.top()).count() == 2, "with the new music in its lists");
+
+        // the same under the boot mark: it is not started over, and the first button still ends it
+        v.release();
+        v = new ClassicView(null);
+        v.setTheme(t, false);
+        v.onSizeChanged(ClassicView.REF_W, ClassicView.REF_H, 0, 0);
+        Screen boot = v.top();
+        v.startReading();
+        check(boot instanceof BootScreen && v.top() == boot, "the boot mark is not started over when the read begins");
+        v.setLibrary(Library.of(found));
+        check(v.top() == boot && v.depth() == 2, "nor when the music arrives during it");
+        v.back();
+        check(v.depth() == 1 && v.top() instanceof MenuScreen, "and the first button still ends it");
+        musicBody("Songs");
+        check(((ListScreen) v.top()).count() == 2, "onto a main menu that lists the music");
+
+        // any other screen is thrown away by new music, and is told so first: a game that is cut short keeps its best score
+        v.home();
+        press("Extras"); press("Games"); press("Orbit");
+        Screen game = v.top();
+        v.select(); draw();                              // starts the game
+        boolean played = game instanceof OrbitGame && v.intPref(OrbitGame.BEST, 0) == 0;
+        try {
+            ClassicView.stepClockForPreview(0);
+            for (int i = 0; i < 40; i++) { ClassicView.stepClockForPreview(33); draw(); }                // rings appear
+            for (int i = 0; i < 24; i++) { ClassicView.stepClockForPreview(33); v.wheel(+1); }           // a full turn catches one
+            v.setLibrary(Library.of(found));
+        } finally {
+            ClassicView.runClockForPreview();
+        }
+        check(played && v.intPref(OrbitGame.BEST, 0) > 0 && v.depth() == 1,
+                "new music during a game goes back to the main menu and keeps the best score made in it");
     }
 
     /** Clear Playlist asks first: Cancel (highlighted first) and Menu keep the songs, only "Clear Playlist" empties it. */
