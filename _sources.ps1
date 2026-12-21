@@ -88,6 +88,22 @@ function Find-Adb([string] $sdkDir) {
     throw "adb not found: looked for $($tried -join ', then '), then adb on PATH. Install the SDK platform-tools or put adb on PATH."
 }
 
+# A folder typed on the command line, as a full path Java can take. Java resolves relative paths against the process
+# folder, which is not always PowerShell's. A trailing backslash goes: before the closing quote that PowerShell adds
+# around a path with a space, it would reach java.exe as an escaped quote and the folder would not be found.
+function Get-FullFolder([string] $path) {
+    $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
+    if ($full.Length -gt 3) { $full = $full.TrimEnd('\', '/') }      # "C:\" keeps its backslash
+    $full
+}
+
+# -Music as typed: stops the script when it is not a folder, instead of quietly showing the demo library.
+function Get-MusicFolder([string] $typed) {
+    $full = Get-FullFolder $typed
+    if (-not (Test-Path -LiteralPath $full -PathType Container)) { throw "Music folder not found: $full" }
+    $full
+}
+
 $jdk        = Find-Jdk
 $deviceOnly = @("MainActivity.java", "MediaLibrary.java", "AndroidPlayer.java", "MediaButtons.java")
 

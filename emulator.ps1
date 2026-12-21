@@ -17,6 +17,7 @@ param([int] $Port = 8794, [switch] $Live, [string] $Music)
 $ErrorActionPreference = "Continue"
 if ($env:PORT -and -not $PSBoundParameters.ContainsKey("Port")) { $Port = [int] $env:PORT }   # PORT from the environment, if set
 . (Join-Path $PSScriptRoot "_sources.ps1")
+if ($Music) { $Music = Get-MusicFolder $Music }
 $home_ = Join-Path $root ".emulator"
 $out   = Join-Path $home_ "classes-$Port"
 $web   = Join-Path $home_ "web-$Port"

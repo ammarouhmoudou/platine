@@ -12,16 +12,15 @@
 param([string] $Music, [string] $Shots)
 $ErrorActionPreference = "Continue"
 . (Join-Path $PSScriptRoot "_sources.ps1")
+if ($Music) { $Music = Get-MusicFolder $Music }
+elseif ($env:CLASSIC_MUSIC) { $Music = Get-FullFolder $env:CLASSIC_MUSIC }
 $out = Join-Path $root ".emulator\crawl-classes"
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force $out | Out-Null
 & "$jdk\bin\javac.exe" -encoding UTF-8 -Xlint:-options -d $out @desktopSources
 if ($LASTEXITCODE) { throw "javac (crawl) failed" }
-if (-not $Music -and $env:CLASSIC_MUSIC) { $Music = $env:CLASSIC_MUSIC }
-# Java resolves relative paths against the process folder, which is not always PowerShell's: hand it full paths.
-$full = { param($p) $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($p) }
 $run = @("-cp", $out, "app.classic.NavCrawl")
-if ($Music) { $run += & $full $Music }
-if ($Shots) { $run += "--shots", (& $full $Shots) }
+if ($Music) { $run += $Music }
+if ($Shots) { $run += "--shots", (Get-FullFolder $Shots) }
 & "$jdk\bin\java.exe" @run
 exit $LASTEXITCODE

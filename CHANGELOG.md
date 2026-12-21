@@ -66,6 +66,10 @@ The app still reports version 0.1.
 - The scripts find the JDK in `..\tools\jdk17`, then `JAVA_HOME`, then the `javac` on `PATH`, and the Android SDK
   in `..\tools\android-sdk`, then `ANDROID_HOME`, then `ANDROID_SDK_ROOT`. A missing tool stops the script with one
   line that says where it looked.
+- `-Music` takes a folder that ends in a backslash (`.\crawl.ps1 -Music 'D:\My Music\'`): with a space in the
+  path it used to reach Java broken, and the demo library was shown without a word. A `-Music` that is not a
+  folder now stops `crawl.ps1` and `emulator.ps1` with "Music folder not found" before anything is compiled.
+  `-Shots` takes a trailing backslash too.
 - `crawl.ps1` compiles the desktop code and runs the crawler (NavCrawl), which now also plays chosen paths button
   by button and checks the result: the changes above, what the Controls page says, and that each setting left in
   Settings changes something, except Language, which has one choice.
