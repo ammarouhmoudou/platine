@@ -2,10 +2,12 @@ package app.classic;
 
 import android.graphics.Bitmap;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.TreeSet;
 
 /**
@@ -23,6 +25,7 @@ final class Library {
         String source;               // what the audio backend opens (a file path); null = not playable (demo)
         int trackNo, lengthMs;       // 0 = unknown
         Album album;                 // null only for a loose file (an audiobook outside any album)
+        private String key;          // sortKey(title), kept: sorting asks for it many times per song
 
         Song(String title, Album album) { this.title = title == null ? "" : title; this.album = album; }
     }
@@ -75,11 +78,70 @@ final class Library {
         return new Library(found, audiobooks, false);
     }
 
-    // ---- views of the library (lists are A-Z, ignoring case) ----
+    // ---- views of the library (lists are A-Z, ignoring case and accents) ----
+
+    /**
+     * What a name is sorted by: lower case, accents removed, so "Étoile" sits with the E's and not after Z.
+     * Punctuation stays (SearchScreen.fold() is the version that drops it). "Ça ira" -> "ca ira", "Øye" -> "oye".
+     */
+    static String sortKey(String s) {
+        if (s == null) return "";
+        s = s.trim();
+        boolean ascii = true;
+        for (int i = 0; i < s.length() && ascii; i++) ascii = s.charAt(i) < 0x80;
+        if (ascii) return s.toLowerCase(Locale.ROOT);            // most names: nothing to take off
+        String d = Normalizer.normalize(s, Normalizer.Form.NFD);
+        StringBuilder b = new StringBuilder(d.length());
+        for (int i = 0; i < d.length(); i++) {
+            char ch = d.charAt(i);
+            int t = Character.getType(ch);
+            if (t == Character.NON_SPACING_MARK || t == Character.ENCLOSING_MARK) continue;    // the accent of a decomposed letter
+            plain(Character.toLowerCase(ch), b);
+        }
+        return b.toString();
+    }
+
+    /** Appends a lower-case character; the letters that have no accent to take off are written as their base letters. */
+    static void plain(char ch, StringBuilder b) {
+        switch (ch) {
+            case 'ø': b.append('o'); break;             // o with stroke
+            case 'đ': b.append('d'); break;             // d with stroke
+            case 'ð': b.append('d'); break;             // eth
+            case 'ł': b.append('l'); break;             // l with stroke
+            case 'ı': b.append('i'); break;             // dotless i
+            case 'ß': b.append("ss"); break;            // sharp s
+            case 'æ': b.append("ae"); break;
+            case 'œ': b.append("oe"); break;
+            case 'þ': b.append("th"); break;            // thorn
+            default: b.append(ch);
+        }
+    }
+
+    /** The order of every A-Z list: by sortKey; names that differ only by an accent keep one fixed order. */
+    static final Comparator<String> A_Z = new Comparator<String>() {
+        public int compare(String a, String b) { return order(sortKey(a), sortKey(b), a, b); }
+    };
+
+    private static int order(String keyA, String keyB, String a, String b) {
+        int c = keyA.compareTo(keyB);
+        if (c == 0) c = a.compareToIgnoreCase(b);
+        return c != 0 ? c : a.compareTo(b);
+    }
 
     private static final Comparator<Song> BY_TITLE = new Comparator<Song>() {
-        public int compare(Song a, Song b) { return a.title.compareToIgnoreCase(b.title); }
+        public int compare(Song a, Song b) {
+            if (a.key == null) a.key = sortKey(a.title);
+            if (b.key == null) b.key = sortKey(b.title);
+            return order(a.key, b.key, a.title, b.title);
+        }
     };
+
+    /** A set that ignored case, as a list in A-Z order. */
+    private static List<String> sorted(TreeSet<String> set) {
+        List<String> l = new ArrayList<String>(set);
+        Collections.sort(l, A_Z);
+        return l;
+    }
 
     /** "" or null reads as "Unknown". */
     static String label(String tag) { return tag == null || tag.trim().length() == 0 ? UNKNOWN : tag.trim(); }
@@ -99,7 +161,7 @@ final class Library {
     List<String> artists() {
         TreeSet<String> set = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
         for (Album a : albums) set.add(label(a.artist));
-        return new ArrayList<String>(set);
+        return sorted(set);
     }
 
     List<Album> albumsBy(String artist) {
@@ -111,7 +173,7 @@ final class Library {
     List<String> genres() {
         TreeSet<String> set = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
         for (Song s : allSongs()) set.add(label(s.genre));
-        return new ArrayList<String>(set);
+        return sorted(set);
     }
 
     List<Song> songsInGenre(String g) {
@@ -123,7 +185,7 @@ final class Library {
     List<String> composers() {
         TreeSet<String> set = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
         for (Song s : allSongs()) set.add(label(s.composer));
-        return new ArrayList<String>(set);
+        return sorted(set);
     }
 
     List<Song> songsBy(String composer) {

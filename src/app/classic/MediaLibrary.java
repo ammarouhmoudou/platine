@@ -183,7 +183,7 @@ final class MediaLibrary {
         if (albums.isEmpty() && books.isEmpty()) return null;
 
         Comparator<Library.Album> byTitle = new Comparator<Library.Album>() {
-            public int compare(Library.Album a, Library.Album b) { return a.title.compareToIgnoreCase(b.title); }
+            public int compare(Library.Album a, Library.Album b) { return Library.A_Z.compare(a.title, b.title); }
         };
         List<Library.Album> albumList = new ArrayList<Library.Album>(albums.values());
         Collections.sort(albumList, byTitle);                // stable: songs stay in track order inside each album

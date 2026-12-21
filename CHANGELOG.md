@@ -4,7 +4,7 @@ What changed in Platine, newest first. The README says what the launcher does an
 
 ## Unreleased (0.2)
 
-On the `v0.2` branch, not released. **Everything in this section is verified on a PC only**: compiled for both
+On `main`, not released yet. **Everything in this section is verified on a PC only**: compiled for both
 targets, pressed row by row by the crawler on the desktop build, and looked at in Noir and Blanc. The crawler calls
 the shared code directly: it does not go through the emulator's browser page, and what is new on that page is marked
 below. None of it has run on a real Y1 yet, and the parts that depend on the player itself are marked below too.
@@ -41,6 +41,11 @@ The app still reports version 0.1.
   to the main menu; a game that is cut short this way is lost, but a best score made in it is kept. *The index
   only changes on the Y1 (new music copied over, the scanner finishing), so this has not been seen on a player;
   in the emulator the state is reached by the crawler only.*
+
+- **Accented names sit with their base letter.** In Songs, Artists, Albums, Genres and Composers, "Étoile" now
+  comes among the E's and "Ça ira" among the C's; they used to land after Z. The large letter over a fast turn
+  follows: it shows E for "Éclair". Names that differ only by an accent keep one fixed order.
+  *Checked by the crawler and with the MP3 reader of the emulator; the Y1's own music index is not checked.*
 
 ### Changed
 

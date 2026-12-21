@@ -79,19 +79,7 @@ final class SearchScreen extends Screen {
             if (!Character.isLetterOrDigit(ch)) { gap = true; continue; }
             if (gap && b.length() > 0) b.append(' ');
             gap = false;
-            ch = Character.toLowerCase(ch);
-            switch (ch) {                                        // letters that have no accent to take off
-                case 'ø': b.append('o'); break;             // o with stroke
-                case 'đ': b.append('d'); break;             // d with stroke
-                case 'ð': b.append('d'); break;             // eth
-                case 'ł': b.append('l'); break;             // l with stroke
-                case 'ı': b.append('i'); break;             // dotless i
-                case 'ß': b.append("ss"); break;            // sharp s
-                case 'æ': b.append("ae"); break;
-                case 'œ': b.append("oe"); break;
-                case 'þ': b.append("th"); break;            // thorn
-                default: b.append(ch);
-            }
+            Library.plain(Character.toLowerCase(ch), b);         // ø, ß, œ... have no accent to take off
         }
         return b.toString();
     }

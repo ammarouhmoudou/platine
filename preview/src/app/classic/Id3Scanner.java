@@ -81,7 +81,7 @@ final class Id3Scanner {
         walk(root, tracks, art);
         Map<String, Library.Album> albums = new LinkedHashMap<String, Library.Album>();
         Map<String, List<Track>> songs = new LinkedHashMap<String, List<Track>>();
-        tracks.sort((a, b) -> a.album.compareToIgnoreCase(b.album) != 0 ? a.album.compareToIgnoreCase(b.album) : Integer.compare(a.no, b.no));
+        tracks.sort((a, b) -> Library.A_Z.compare(a.album, b.album) != 0 ? Library.A_Z.compare(a.album, b.album) : Integer.compare(a.no, b.no));
         // Whose album each folder's files are. Files of one folder with one album title always stay together
         // (taggers do not write the album artist the same way on every song). Across folders the title alone is
         // not enough: two artists can each have a "Greatest Hits". "" = several artists and no album artist,

@@ -7,6 +7,8 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -288,7 +290,7 @@ public class NavCrawl {
         holdMenu(t);
         settings(t);
         reading(t);
-        try { longLists(t); marquee(t); controls(t); toastPlace(t); } finally { ClassicView.runClockForPreview(); }
+        try { longLists(t); accents(t); marquee(t); controls(t); toastPlace(t); } finally { ClassicView.runClockForPreview(); }
     }
 
     /** Draws with the toast up, then without it: true when the selected row of the list on top is the same in both. */
@@ -1036,6 +1038,59 @@ public class NavCrawl {
         v.radio().tune(900);
         turn(+1, 2 * ListScreen.ACCEL_RUN, fast); draw();
         check(v.top() instanceof TunerScreen && v.radio().tuned() == 900 + 2 * ListScreen.ACCEL_RUN, "the tuner moves 0.1 MHz per click");
+        v.holdMenu();
+        check(home(main), "back on the main menu");
+    }
+
+    /**
+     * Accented names sit next to their base letter in the A-Z lists, not after Z, and the large letter over a
+     * fast turn is the base letter too ("Éclair" is under E).
+     */
+    static void accents(Theme t) {
+        check("ca ira".equals(Library.sortKey(" Ça ira ")) && "oeuvre".equals(Library.sortKey("Œuvre")) && "AC/DC".equalsIgnoreCase(Library.sortKey("AC/DC")),
+                "a name is sorted by its letters without accents, punctuation kept");
+        if (v != null) v.release();
+        List<Library.Album> albums = new ArrayList<Library.Album>();
+        String[][] d = { {"Zebra", "Zed", "Zoo"}, {"Étoile", "Émile", "Éclair"}, {"Eau", "Angèle", "Fa"}, {"Ça ira", "Çelik", "Dune"}, {"Apple", "Àlex", "Àbc"} };
+        for (String[] r : d) {
+            Library.Album a = new Library.Album(r[0], r[1], "2026");
+            for (int i = 1; i <= 20; i++) {
+                Library.Song s = a.add(r[2] + " " + (i < 10 ? "0" : "") + i);
+                s.source = "crawl/" + r[0] + "/" + i + ".mp3";
+                s.genre = r[0].equals("Zebra") ? "Zouk" : r[0].equals("Eau") ? "Électro" : "Classique";
+            }
+            albums.add(a);
+        }
+        Collections.sort(albums, new Comparator<Library.Album>() {       // as the two readers hand them over
+            public int compare(Library.Album a, Library.Album b) { return Library.A_Z.compare(a.title, b.title); }
+        });
+        Library lib = Library.of(albums);
+        StringBuilder got = new StringBuilder();
+        for (Library.Album a : albums) got.append(a.title).append('|');
+        check("Apple|Ça ira|Eau|Étoile|Zebra|".equals(got.toString()), "albums: Ça ira after Apple, Étoile after Eau, Zebra last (got " + got + ")");
+        check("[Àlex, Angèle, Çelik, Émile, Zed]".equals(lib.artists().toString()), "artists: accented names next to their base letter (got " + lib.artists() + ")");
+        check("[Classique, Électro, Zouk]".equals(lib.genres().toString()), "genres too (got " + lib.genres() + ")");
+        List<Library.Song> all = lib.allSongs();
+        check(all.size() == 100 && all.get(0).title.equals("Àbc 01") && all.get(20).title.equals("Dune 01") && all.get(40).title.equals("Éclair 01")
+                && all.get(60).title.equals("Fa 01") && all.get(99).title.equals("Zoo 20"), "songs: Àbc, Dune, Éclair, Fa, Zoo");
+
+        v = new ClassicView(null);
+        v.setTheme(t, false);
+        v.setLibrary(lib);
+        v.onSizeChanged(ClassicView.REF_W, ClassicView.REF_H, 0, 0);
+        v.back();                                        // ends the boot screen
+        Screen main = v.top();
+        ClassicView.stepClockForPreview(0);
+        press("Music"); press("Albums");
+        check(v.top() instanceof ListScreen && ((ListScreen) v.top()).sortKey(1) != null, "Albums still counts as A-Z with an accented title in it");
+        v.home();
+        press("Music"); press("Songs");
+        if (!(v.top() instanceof ListScreen)) { check(false, "Songs opens a list"); return; }
+        ListScreen songs = (ListScreen) v.top();
+        int clicks = 0;
+        while (songs.sel < 40 && clicks < 200) { turn(+1, 1, 20); clicks++; }
+        draw();
+        check(songs.sel >= 40 && songs.sel < 60 && "E".equals(songs.letter()), "a fast turn onto Éclair shows E (row " + songs.sel + ", letter " + songs.letter() + ")");
         v.holdMenu();
         check(home(main), "back on the main menu");
     }

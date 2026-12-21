@@ -75,7 +75,7 @@ abstract class ListScreen extends Screen {
         if (ClassicView.now() >= letterUntil || sel < 0 || sel >= count()) return null;
         String key = sortKey(sel);
         if (key == null) return null;
-        key = key.trim();
+        key = Library.sortKey(key);                          // "Étoile" shows E, as it is sorted
         int cp = key.length() == 0 ? '#' : key.codePointAt(0);
         return Character.isLetter(cp) ? new String(Character.toChars(Character.toUpperCase(cp))) : "#";
     }

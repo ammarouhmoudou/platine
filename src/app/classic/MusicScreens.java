@@ -287,13 +287,13 @@ final class ArtistsScreen extends MusicScreens.Names {
 /** Music > Albums: cover thumbnail, title, artist. Centre opens the album; holding it adds the whole album to On-The-Go. */
 final class AlbumsScreen extends ListScreen {
     private final List<Library.Album> albums;
-    private boolean byTitle = true;                         // A-Z by title: so the readers hand them over, the demo does not
+    private boolean byTitle = true;                         // A-Z by title (Library.A_Z): so the readers hand them over, the demo does not
 
     AlbumsScreen(ClassicView v) {
         super(v, "Albums");
         albums = MusicScreens.albums(v);
         for (int i = 1; i < albums.size() && byTitle; i++) {
-            byTitle = albums.get(i - 1).title.compareToIgnoreCase(albums.get(i).title) <= 0;
+            byTitle = Library.A_Z.compare(albums.get(i - 1).title, albums.get(i).title) <= 0;
         }
     }
 
