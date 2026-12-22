@@ -129,6 +129,21 @@ adb install build\Classic.apk
 
 and choose Platine as the home app when the player asks. The package is `app.classic`.
 
+**To go back to the stock interface**, uninstall Platine from the PC. The player should return to its own home
+screen; your music is not touched. There is no way out from Platine's own menus.
+
+```powershell
+adb uninstall app.classic
+```
+
+Platine has no Bluetooth or Wi-Fi screen yet. This should open Android's own settings on the player:
+
+```powershell
+adb shell am start -a android.settings.SETTINGS
+```
+
+Neither command has been tried on a Y1 yet, like the rest of this section.
+
 ## How it's made
 
 - `src/app/classic`: the app. `ClassicView` is the frame (screen stack, buttons, slide animation, title bar,
