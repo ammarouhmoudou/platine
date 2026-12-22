@@ -11,6 +11,7 @@ import android.graphics.Bitmap;
 import android.media.AudioManager;
 import android.os.BatteryManager;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Process;
 import android.provider.MediaStore;
@@ -53,7 +54,7 @@ public class MainActivity extends Activity implements Host {
         @Override public void onReceive(Context c, Intent i) { readBattery(i); }
     };
 
-    /** The system finished indexing the card (after boot, or after music was copied over USB): look again. */
+    /** The storage was mounted, or the system finished indexing it (after boot, or after a copy over USB): look again. */
     private final BroadcastReceiver scanReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { loadMusic(); }
     };
@@ -64,8 +65,8 @@ public class MainActivity extends Activity implements Host {
     private final Runnable rescan = new Runnable() {
         public void run() { if (!gone) loadMusic(); }
     };
-    // "Reading your music…" waits for the system's scanner when the index is still empty. Should the scanner never
-    // say it has finished, the wait ends here: the demo library, as before, and a later scan still replaces it.
+    // "Reading your music…" waits for the storage, then for the system's scanner when the index is still empty.
+    // Should neither ever say it is ready, the wait ends here: the demo library, and a later scan still replaces it.
     private final Runnable readingOver = new Runnable() {
         public void run() { if (!gone) view.doneReading(); }
     };
@@ -97,6 +98,7 @@ public class MainActivity extends Activity implements Host {
         MediaButtons.claim(this, audio);                    // transport keys keep working with the screen off
 
         IntentFilter scanned = new IntentFilter(Intent.ACTION_MEDIA_SCANNER_FINISHED);
+        scanned.addAction(Intent.ACTION_MEDIA_MOUNTED);
         scanned.addDataScheme("file");
         registerReceiver(scanReceiver, scanned);
         try {
@@ -108,8 +110,9 @@ public class MainActivity extends Activity implements Host {
     // ---- music: read off the UI thread. An index that cannot be read keeps what is shown; a player that never
     //      had music gets the demo; music that was there and is all gone leaves an empty library.
     //      Until the first answer the view says "Reading your music…" (startReading in onCreate), and goes on
-    //      saying it while nothing is found but the system's scanner is still at work: its "finished" broadcast
-    //      brings the next read ----
+    //      saying it while nothing is found but the system's scanner is still at work (its "finished" broadcast
+    //      brings the next read), or while the index is closed because the storage is not mounted yet: a home
+    //      screen starts before it is. That is asked again every RESCAN_MS, until readingOver at the latest ----
 
     private void loadMusic() {
         if (scanning) { scanAgain = true; return; }
@@ -122,7 +125,8 @@ public class MainActivity extends Activity implements Host {
                 final boolean same = now == null || now.equals(had);
                 final boolean emptied = !same && now.equals(MediaLibrary.NONE);
                 final MediaLibrary found = same || emptied ? null : MediaLibrary.read(app);
-                final boolean coming = found == null && MediaLibrary.scannerRunning(app);
+                final boolean closed = now == null && storageExpected();
+                final boolean coming = closed || found == null && MediaLibrary.scannerRunning(app);
                 runOnUiThread(new Runnable() {
                     public void run() {
                         scanning = false;
@@ -131,10 +135,21 @@ public class MainActivity extends Activity implements Host {
                         else if (emptied && had.length() > 0) { shown = now; showNone(); }
                         else if (!coming) view.doneReading();       // nothing on its way; does nothing once a library is shown
                         if (scanAgain) { scanAgain = false; loadMusic(); }
+                        else if (closed && view.reading()) {
+                            ui.removeCallbacks(rescan);
+                            ui.postDelayed(rescan, RESCAN_MS);
+                        }
                     }
                 });
             }
         }, "music-scan").start();
+    }
+
+    /** false when the storage says it will not come: no card, or one that cannot be mounted. Any other state can still change. */
+    private static boolean storageExpected() {
+        String state = Environment.getExternalStorageState();
+        return !Environment.MEDIA_REMOVED.equals(state) && !Environment.MEDIA_BAD_REMOVAL.equals(state)
+                && !Environment.MEDIA_UNMOUNTABLE.equals(state) && !Environment.MEDIA_NOFS.equals(state);
     }
 
     /** Every song that was on the player is gone: an empty library, not the old lists whose files no longer open. */

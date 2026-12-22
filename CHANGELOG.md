@@ -42,6 +42,12 @@ The app still reports version 0.1.
   only changes on the Y1 (new music copied over, the scanner finishing), so this has not been seen on a player;
   in the emulator the state is reached by the crawler only.*
 
+- **No demo albums while the player starts.** A home screen starts before the storage is mounted, and an index that
+  could not be opened yet counted as "no music", so the demo library could show first. "Reading your music…" now
+  stays up and the index is asked again every 3 seconds, and as soon as the storage is mounted, for 2 minutes at
+  most. A player whose storage is missing or unreadable gets the demo at once, as before.
+  *This is device-only code: it is compiled, but nothing on a PC can run it.*
+
 - **Accented names sit with their base letter.** In Songs, Artists, Albums, Genres and Composers, "Étoile" now
   comes among the E's and "Ça ira" among the C's; they used to land after Z. The large letter over a fast turn
   follows: it shows E for "Éclair". Names that differ only by an accent keep one fixed order.
