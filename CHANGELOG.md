@@ -80,6 +80,8 @@ The app still reports version 0.1.
   path it used to reach Java broken, and the demo library was shown without a word. A `-Music` that is not a
   folder now stops `crawl.ps1` and `emulator.ps1` with "Music folder not found" before anything is compiled.
   `-Shots` takes a trailing backslash too.
+- Starting `emulator.ps1` on a port that is already in use stops with one line that names the port, before anything
+  is deleted. It used to empty the folders of the emulator that was running there, then end in a Java error.
 - `crawl.ps1` compiles the desktop code and runs the crawler (NavCrawl), which now also plays chosen paths button
   by button and checks the result: the changes above, what the Controls page says, and that each setting left in
   Settings changes something, except Language, which has one choice.

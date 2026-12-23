@@ -18,6 +18,12 @@ $ErrorActionPreference = "Continue"
 if ($env:PORT -and -not $PSBoundParameters.ContainsKey("Port")) { $Port = [int] $env:PORT }   # PORT from the environment, if set
 . (Join-Path $PSScriptRoot "_sources.ps1")
 if ($Music) { $Music = Get-MusicFolder $Music }
+# Before anything is deleted: an emulator already running on this port works from the two folders emptied below.
+$probe = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $Port)
+$probe.ExclusiveAddressUse = $true
+try { $probe.Start() }
+catch { throw "Port $Port cannot be used: an emulator may already be running on http://127.0.0.1:$Port/ . Stop it, or choose another port with -Port. ($($_.Exception.GetBaseException().Message))" }
+finally { $probe.Stop() }
 $home_ = Join-Path $root ".emulator"
 $out   = Join-Path $home_ "classes-$Port"
 $web   = Join-Path $home_ "web-$Port"
@@ -34,3 +40,4 @@ $prefsHome = if ($Port -eq 8794) { $home_ } else { Join-Path $home_ "home-$Port"
 $run = @("-Djdk.net.unixdomain.tmpdir=$sock", "-Dclassic.web=$web", "-Dclassic.home=$prefsHome", "-cp", $out, "app.classic.EmulatorMain", $root, "$Port")
 if ($Music) { $run += $Music }
 & "$jdk\bin\java.exe" @run
+exit $LASTEXITCODE

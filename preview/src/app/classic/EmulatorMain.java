@@ -73,6 +73,14 @@ public class EmulatorMain {
     public static void main(String[] args) throws Exception {
         root = new File(args.length > 0 ? args[0] : ".").getCanonicalFile();
         int port = args.length > 1 ? Integer.parseInt(args[1]) : 8794;
+        HttpServer http;                                 // the port first: no use reading the music when it is taken
+        try {
+            http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+        } catch (IOException e) {
+            System.err.println("Port " + port + " cannot be used, is an emulator already running on it? (" + e.getMessage() + ")");
+            System.exit(1);
+            return;
+        }
         File home = new File(System.getProperty("classic.home", new File(root, ".emulator").getPath()));
         prefsFile = new File(home, "prefs.properties");
         loadPrefs(new File(home, "theme.txt"));
@@ -85,7 +93,6 @@ public class EmulatorMain {
                 + library.audiobooks.size() + " audiobooks from " + dir.getParentFile());
         ui(() -> { boot(); return null; });
 
-        HttpServer http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         // a song can stay half-sent for minutes while the browser has buffered enough: one thread per request
         http.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "http");
