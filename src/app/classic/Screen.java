@@ -48,6 +48,9 @@ abstract class Screen {
      */
     int tickMs() { return 0; }
 
+    /** Where the selected row ends, in board pixels from the top; 0 = no row is selected. The toast keeps clear of it. */
+    float selectedBottom() { return 0; }
+
     /** The body, in board pixels. The view draws the title bar over the top 34 px afterwards (when titleBar()). */
     abstract void draw(Canvas c);
 }

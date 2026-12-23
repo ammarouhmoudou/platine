@@ -475,7 +475,7 @@ final class ControlsScreen extends TextScreen {
         para("On an album in a list: adds all its songs.");
         para("In " + OnTheGo.NAME + ": removes the song.");
         para("In Stations: hides the station.");
-        para("In Search: deletes the last letter.");
+        para("On the letters of Search: deletes the last one.");
         para("On the stopwatch: back to zero.");
         gap(10);
         head("Menu");

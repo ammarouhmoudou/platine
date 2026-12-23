@@ -290,7 +290,7 @@ public class NavCrawl {
         holdMenu(t);
         settings(t);
         reading(t);
-        try { longLists(t); accents(t); marquee(t); controls(t); toastPlace(t); } finally { ClassicView.runClockForPreview(); }
+        try { longLists(t); accents(t); marquee(t); controls(t); toastPlace(t); searchHold(t); } finally { ClassicView.runClockForPreview(); }
     }
 
     /** Draws with the toast up, then without it: true when the selected row of the list on top is the same in both. */
@@ -355,6 +355,57 @@ public class NavCrawl {
         v.hold(); draw();
         turn(-1, 1, 200); draw();
         check(v.toastTop() == bottom && selectedRowClear(), "one row up, the toast is back at the bottom, clear of the selection");
+        v.holdMenu();
+    }
+
+    /**
+     * The centre held on a result of Search: a song or a whole album goes to On-The-Go, an artist does nothing.
+     * Only six results fit under the letters, so the bottom one is lower than its number says: the toast must still
+     * keep clear of it.
+     */
+    static void searchHold(Theme t) {
+        if (v != null) v.release();
+        List<Library.Album> albums = new ArrayList<Library.Album>();
+        for (int i = 1; i <= 7; i++) {
+            Library.Album a = new Library.Album("Album " + i, "Abe", "2026");
+            a.add("Two " + i).source = "crawl/" + i + "-2.mp3";
+            a.add("Three " + i).source = "crawl/" + i + "-3.mp3";
+            albums.add(a);
+        }
+        v = new ClassicView(null);
+        v.setTheme(t, false);
+        v.setLibrary(Library.of(albums));
+        v.onSizeChanged(ClassicView.REF_W, ClassicView.REF_H, 0, 0);
+        v.back();                                        // ends the boot screen
+        ClassicView.stepClockForPreview(0);
+        int bottom = (int) (ClassicView.REF_H - Theme.TITLE_H);
+
+        press("Music"); press("Search");
+        Screen search = v.top();
+        v.select();                                      // writes "A": the artist, then the seven albums
+        v.wheel(-1); v.select();                         // "Results": the focus moves into the list
+        v.settleForPreview(); draw();
+        v.hold(); draw();
+        check(v.top() == search && OnTheGo.sources(v).isEmpty() && v.toastForPreview() == null, "Search: the centre held on an artist does nothing");
+
+        turn(+1, 4, 200); draw();
+        v.hold(); draw();
+        check(OnTheGo.sources(v).size() == 2 && "Added 2 songs to On-The-Go".equals(v.toastForPreview()),
+                "Search: the centre held on an album adds all its songs, and a toast says so");
+        check(v.toastTop() == bottom, "Search: held on the fifth result, the toast is at the bottom");
+
+        turn(+1, 1, 200);
+        v.hold(); draw();
+        check(OnTheGo.sources(v).size() == 4 && v.toastTop() == 0, "Search: held on the bottom result, the toast is at the top");
+        snap("Search, the centre held on the bottom result, an album: the toast at the top");
+        int[] with = rowPixels(7);                       // the sixth result is where the eighth row of a list is
+        v.settleForPreview();
+        check(java.util.Arrays.equals(with, rowPixels(7)), "Search: and the album that was added shows whole");
+
+        v.hold(); draw();
+        check(OnTheGo.sources(v).size() == 4 && "Already in On-The-Go".equals(v.toastForPreview()), "Search: held again, nothing is added twice");
+        v.back(); draw();
+        check(v.top() == search && v.toastTop() == bottom, "Search: back on the letters, the toast is at the bottom");
         v.holdMenu();
     }
 

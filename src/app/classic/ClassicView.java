@@ -562,12 +562,7 @@ public class ClassicView extends View {
      */
     float toastTop() {
         float bottom = REF_H - Theme.TITLE_H;
-        Screen cur = stack.peek();
-        if (cur instanceof ListScreen) {
-            ListScreen l = (ListScreen) cur;
-            if (l.count() > 0 && Theme.TITLE_H + (l.sel - l.first + 1) * Theme.ROW_H > bottom) return 0;
-        }
-        return bottom;
+        return stack.peek().selectedBottom() > bottom ? 0 : bottom;
     }
 
     /**

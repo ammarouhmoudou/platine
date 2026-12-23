@@ -89,6 +89,8 @@ abstract class ListScreen extends Screen {
     }
 
     /** Redraws only for what moves: one when the letter has to go, and the marquee's. A list at rest asks for none. */
+    float selectedBottom() { return count() > 0 ? Theme.TITLE_H + (sel - first + 1) * Theme.ROW_H : 0; }
+
     int tickMs() {
         int letter = (int) Math.max(0, letterUntil - ClassicView.now()), text = marquee.tickMs();
         return letter == 0 ? text : text == 0 ? letter : Math.min(letter, text);

@@ -53,6 +53,10 @@ The app still reports version 0.1.
   follows: it shows E for "Éclair". Names that differ only by an accent keep one fixed order.
   *Checked by the crawler and with the MP3 reader of the emulator; the Y1's own music index is not checked.*
 
+- **Holding an album in the results of Search adds it to On-The-Go**, all its songs, as it does in the album lists;
+  it used to do nothing. When the bottom result is the one selected, the toast now shows over the title bar there
+  too, instead of over that result. Holding an artist still does nothing, as in Artists.
+
 ### Changed
 
 - **Clear Playlist asks first.** Clearing On-The-Go opens a question with Cancel highlighted; only the

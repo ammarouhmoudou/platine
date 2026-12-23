@@ -15,7 +15,7 @@ import java.util.List;
  *
  * Strip: the wheel moves along it (it is a ring, so "Results" is also one step left of A), centre adds the letter,
  * holding the centre deletes the last one. "Results" moves the focus into the list: the wheel scrolls, centre opens an
- * album or an artist or plays a song, holding adds a song to On-The-Go, Menu goes back to the strip.
+ * album or an artist or plays a song, holding adds a song or a whole album to On-The-Go, Menu goes back to the strip.
  */
 final class SearchScreen extends Screen {
     static final int MAX_QUERY = 24, MAX_RESULTS = 50, ROWS = 6;
@@ -178,8 +178,11 @@ final class SearchScreen extends Screen {
 
     void hold() {
         if (inList) {
-            if (!hits.isEmpty() && hits.get(sel).kind == SONG) OnTheGo.add(v, (Library.Song) hits.get(sel).ref);
-            return;
+            if (hits.isEmpty()) return;
+            Entry e = hits.get(sel);
+            if (e.kind == SONG) OnTheGo.add(v, (Library.Song) e.ref);
+            else if (e.kind == ALBUM) MusicScreens.addToOnTheGo(v, ((Library.Album) e.ref).songs);
+            return;                                      // an artist: nothing, as in Music > Artists
         }
         if (query.length() == 0) return;
         query.deleteCharAt(query.length() - 1);
@@ -192,6 +195,8 @@ final class SearchScreen extends Screen {
         inList = false;
         return true;
     }
+
+    float selectedBottom() { return inList && !hits.isEmpty() ? LIST_Y + (sel - first + 1) * Theme.ROW_H : 0; }
 
     int tickMs() { return marquee.tickMs(); }
 
