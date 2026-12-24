@@ -57,6 +57,10 @@ The app still reports version 0.1.
   it used to do nothing. When the bottom result is the one selected, the toast now shows over the title bar there
   too, instead of over that result. Holding an artist still does nothing, as in Artists.
 
+- **A song that cannot be played is named in a toast**, "Cannot play" and its title. The queue already went on to the
+  next song, and stopped after three bad files in a row, but nothing on the screen said why.
+  *The crawler checks this with the emulator's player; the Y1's own player follows the same rule but is only compiled.*
+
 ### Changed
 
 - **Clear Playlist asks first.** Clearing On-The-Go opens a question with Cancel highlighted; only the

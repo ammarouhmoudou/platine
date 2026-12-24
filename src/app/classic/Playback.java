@@ -34,6 +34,10 @@ final class Playback {
     private final Runnable realEnded = new Runnable() {
         public void run() { if (real != null && active == real) advance(true); }
     };
+    // Said for every such song, also one that is skipped: picked by hand, it would otherwise just not start.
+    private final Runnable realUnplayable = new Runnable() {
+        public void run() { if (real != null && active == real && hasSong()) v.toast("Cannot play " + current().title); }
+    };
 
     Playback(ClassicView v) {
         this.v = v;
@@ -45,9 +49,9 @@ final class Playback {
     private Player real() {
         Player host = v.hostPlayer();
         if (host != real) {
-            if (real != null) real.setOnCompletion(null);
+            if (real != null) { real.setOnCompletion(null); real.setOnUnplayable(null); }
             real = host;
-            if (real != null) real.setOnCompletion(realEnded);
+            if (real != null) { real.setOnCompletion(realEnded); real.setOnUnplayable(realUnplayable); }
         }
         return real;
     }
@@ -313,7 +317,7 @@ final class Playback {
     /** The view is going away: stop. The host's player is only paused; the host that made it releases it. */
     void release() {
         silent.release();
-        if (real != null) { real.pause(); real.setOnCompletion(null); real = null; }
+        if (real != null) { real.pause(); real.setOnCompletion(null); real.setOnUnplayable(null); real = null; }
         active = null;
         at = -1;
     }

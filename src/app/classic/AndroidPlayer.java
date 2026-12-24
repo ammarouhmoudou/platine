@@ -67,6 +67,7 @@ final class AndroidPlayer implements Player {
     private float trim = 1f;                     // fine level between two steps of the system volume
 
     private Runnable done;                       // the song ended by itself
+    private Runnable unplayable;                 // the song was meant to play and its file cannot be
     private Runnable changed;                    // playing / paused changed without the interface asking
 
     private final AudioManager.OnAudioFocusChangeListener focusListener = new AudioManager.OnAudioFocusChangeListener() {
@@ -191,6 +192,7 @@ final class AndroidPlayer implements Player {
     }
 
     public void setOnCompletion(Runnable r) { done = r; }
+    public void setOnUnplayable(Runnable r) { unplayable = r; }
 
     /** The Activity is going away: after this every call is ignored. */
     public void release() {
@@ -208,6 +210,7 @@ final class AndroidPlayer implements Player {
         drop();
         song = null;
         done = null;
+        unplayable = null;
         changed = null;
     }
 
@@ -299,6 +302,7 @@ final class AndroidPlayer implements Player {
     /**
      * The song cannot be played. Back to idle; when it was meant to play and skipping makes sense, behave as if
      * it had ended so the queue moves on, but not for ever through a card full of unreadable files.
+     * Said on screen only when the file is at fault (skip), not when the player itself broke down.
      */
     private void failed(String why, boolean skip) {
         Log.w(TAG, why);
@@ -309,11 +313,13 @@ final class AndroidPlayer implements Player {
         close();
         errors++;
         final int mine = load;
-        final boolean move = was && skip && errors < MAX_ERRORS;
+        final boolean say = was && skip;
+        final boolean move = say && errors < MAX_ERRORS;
         if (move) stayAwake(true);                                   // until the next song starts
         ui.post(new Runnable() {                                     // posted: we may be inside Playback.load()
             public void run() {
                 if (mine != load || released) return;
+                if (say && unplayable != null) unplayable.run();     // first: done loads the next song
                 if (move && done != null) done.run(); else notifyChanged();
             }
         });

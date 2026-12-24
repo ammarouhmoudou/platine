@@ -290,7 +290,80 @@ public class NavCrawl {
         holdMenu(t);
         settings(t);
         reading(t);
+        unplayable(t);
         try { longLists(t); accents(t); marquee(t); controls(t); toastPlace(t); searchHold(t); } finally { ClassicView.runClockForPreview(); }
+    }
+
+    /** The least a host can be: settings in memory, and the emulator's player with no browser page behind it. */
+    static final class PlayerHost implements Host {
+        final java.util.Map<String, String> prefs = new java.util.HashMap<String, String>();
+        final WebPlayer player;
+        PlayerHost(Library l) { player = new WebPlayer(l); }
+        public String getPref(String key, String def) { String s = prefs.get(key); return s == null ? def : s; }
+        public void putPref(String key, String value) { prefs.put(key, value); }
+        public void clearPrefs() { prefs.clear(); }
+        public Player player() { return player; }
+        public void setBrightness(int percent) { }
+        public void setKeepScreenOn(boolean on) { }
+        public void click() { }
+
+        /** What the page reports about the song and seek it was last given: this file does not play. */
+        void refuse() { say(true); }
+        /** The same, for a song that is coming out. */
+        void sound() { say(false); }
+        private void say(boolean failed) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("&g=(\\d+)&p=\\d+&sg=(\\d+)").matcher(player.command());
+            if (!m.find()) throw new IllegalStateException(player.command());
+            player.report(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), 0, 0, !failed, false, failed);
+        }
+    }
+
+    /**
+     * A file that cannot be played: the song is named in a toast, the queue goes on to the next one, and after three
+     * in a row it stops. The emulator's player follows the same rule as the Y1's, which only runs on the device.
+     */
+    static void unplayable(Theme t) {
+        if (v != null) v.release();
+        Library.Album a = new Library.Album("Crawl", "Nav", "2026");
+        for (int i = 1; i <= 5; i++) a.add("Song " + i).source = "crawl/" + i + ".mp3";
+        List<Library.Album> albums = new ArrayList<Library.Album>();
+        albums.add(a);
+        Library l = Library.of(albums);
+        PlayerHost h = new PlayerHost(l);
+        v = new ClassicView(null);
+        v.setHost(h);
+        v.setTheme(t, false);
+        v.setLibrary(l);
+        v.onSizeChanged(ClassicView.REF_W, ClassicView.REF_H, 0, 0);
+        v.back();                                        // ends the boot screen
+        Playback pb = v.playback();
+
+        pb.play(a.songs, 0);
+        h.sound();
+        check(v.toastForPreview() == null, "a song that plays: no toast");
+        pb.next();
+        h.refuse();
+        check("Cannot play Song 2".equals(v.toastForPreview()), "a file that cannot be played: a toast names the song");
+        check(pb.current() == a.songs.get(2) && pb.playing(), "and the next song starts");
+        snap("A song that cannot be played: the toast");
+        h.sound();
+        check("Cannot play Song 2".equals(v.toastForPreview()), "the toast stays when the next song plays");
+
+        v.settleForPreview();
+        pb.play(a.songs, 4);
+        h.refuse();
+        check("Cannot play Song 5".equals(v.toastForPreview()), "the last song of the queue cannot be played: a toast says so too");
+        check(pb.current() == a.songs.get(0) && !pb.playing(), "and the queue is back at its first song, stopped");
+
+        v.settleForPreview();
+        h.refuse();
+        check(v.toastForPreview() == null, "a file that fails while nothing should play: no toast yet");
+        pb.toggle();                                     // Play by hand: three more tries
+        h.refuse(); h.refuse();
+        check(pb.current() == a.songs.get(2) && pb.playing(), "two bad files in a row: still going on");
+        h.refuse();
+        check(pb.current() == a.songs.get(2) && !pb.playing() && "Cannot play Song 3".equals(v.toastForPreview()),
+                "three in a row: it stops there, and the toast names the last one");
     }
 
     /** Draws with the toast up, then without it: true when the selected row of the list on top is the same in both. */

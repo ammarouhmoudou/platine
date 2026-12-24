@@ -30,7 +30,7 @@ final class WebPlayer implements Player {
     private int seekGen, seekMs;                     // +1 per seek (a load counts as a seek to 0)
     private boolean playing;                         // what the launcher asked for
     private float volume = 1f;
-    private Runnable done;
+    private Runnable done, unplayable;
 
     private int pos, duration;                       // ms, as last reported (duration 0 = the page does not know yet)
     private long at;                                 // when pos was true
@@ -103,7 +103,8 @@ final class WebPlayer implements Player {
     public void setVolume(float v01) { volume = Math.max(0f, Math.min(1f, v01)); }
     public float volume() { return volume; }
     public void setOnCompletion(Runnable r) { done = r; }
-    public void release() { stop(); done = null; }
+    public void setOnUnplayable(Runnable r) { unplayable = r; }
+    public void release() { stop(); done = null; unplayable = null; }
 
     /** Unloads the song: the page goes quiet. The emulator calls it when the device "restarts". */
     void stop() {
@@ -140,6 +141,7 @@ final class WebPlayer implements Player {
             moving = false;
             if (!playing) return changed;
             playing = false;
+            if (unplayable != null) unplayable.run();    // first: done loads the next song
             if (++errors < MAX_ERRORS && done != null) done.run();
             return true;
         }

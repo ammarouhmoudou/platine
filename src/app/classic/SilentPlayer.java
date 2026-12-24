@@ -66,5 +66,6 @@ final class SilentPlayer implements Player {
     public void setVolume(float v01) { volume = v01; }
     public float volume() { return volume; }
     public void setOnCompletion(Runnable r) { done = r; }
+    public void setOnUnplayable(Runnable r) { }  // no file, so nothing that can fail
     public void release() { pause(); duration = 0; base = 0; }
 }

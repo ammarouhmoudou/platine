@@ -15,5 +15,7 @@ interface Player {
     float volume();
     /** r is called on the UI thread when a song ends by itself. */
     void setOnCompletion(Runnable r);
+    /** r is called on the UI thread when the loaded song was meant to play and its file cannot be, before any skip. */
+    void setOnUnplayable(Runnable r);
     void release();
 }
