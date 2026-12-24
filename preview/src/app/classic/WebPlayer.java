@@ -36,6 +36,7 @@ final class WebPlayer implements Player {
     private long at;                                 // when pos was true
     private boolean moving;                          // the page says the song is advancing
     private int errors;                              // files in a row the browser could not play
+    private boolean bad;                             // the page has given the loaded file up
 
     /** Every file of the scanned library gets a number; the page only ever names a number. */
     WebPlayer(Library lib) {
@@ -66,12 +67,19 @@ final class WebPlayer implements Player {
         pos = 0;
         duration = 0;
         moving = false;
+        bad = false;
         playing = autoplay && song >= 0;
     }
 
     public void play() {
         if (song < 0 || playing) return;
         errors = 0;                                  // asked by hand: the file gets another try
+        if (bad) {                                   // the page only opens it again for a new load, at the same place
+            bad = false;
+            gen++;
+            seekGen++;
+            seekMs = pos;
+        }
         playing = true;
         moving = false;                              // until the page confirms
         at = now();
@@ -136,9 +144,10 @@ final class WebPlayer implements Player {
         boolean changed = false;
         if (durMs > 0 && durMs != duration) { duration = durMs; changed = true; }
         if (failed) {
-            // The browser cannot play this file. Like the device: when it was meant to play, go on as if it had
-            // ended, but not for ever through a folder of unplayable files; otherwise show it stopped.
+            // The browser cannot play this file. Like the device: when it was meant to play, Playback goes on to the
+            // next one, but not for ever through a folder of unplayable files; otherwise show it stopped.
             moving = false;
+            bad = true;
             if (!playing) return changed;
             playing = false;
             if (unplayable != null) unplayable.run();    // first: done loads the next song

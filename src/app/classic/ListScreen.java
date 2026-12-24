@@ -7,7 +7,8 @@ import android.graphics.Paint;
 abstract class ListScreen extends Screen {
     static final float FOOT = 42;       // height of the standard footer, see footer()
 
-    // ---- wheel acceleration: a fast, steady turn in a long list moves several rows per click ----
+    // ---- wheel acceleration: a fast, steady turn in a long list moves several rows per click (see WheelTurn).
+    //      ACCEL_GAP_MS, ACCEL_RUN and ACCEL_CROSS also rule the scrub of Now Playing ----
     static final int ACCEL_MIN_ROWS = 48;   // shorter lists (six screens of rows) never speed up: every menu, most albums
     static final long ACCEL_GAP_MS = 80;    // a click this soon after the last one, the same way, counts as fast
     static final int ACCEL_RUN = 6;         // fast clicks in a row before the step doubles: 1, 2, 4, 8 ... rows per click
@@ -15,8 +16,7 @@ abstract class ListScreen extends Screen {
     static final long LETTER_MS = 700;      // the letter over an A-Z list stays this long after the last sped-up click
 
     int sel, first;
-    private int run, lastDir;           // fast clicks in a row so far, and the way the last click went
-    private long lastWheel;             // when it came, on the view's clock
+    private final WheelTurn turn = new WheelTurn();
     private long letterUntil;           // the letter shows until then
     private final Marquee marquee = new Marquee();      // the selected row's text when it is too long, see rowText()
     final boolean split;                // list on the left 240 px, pane on the right (see pane())
@@ -49,25 +49,19 @@ abstract class ListScreen extends Screen {
     int visible() { return (int) ((ClassicView.REF_H - Theme.TITLE_H - foot) / Theme.ROW_H); }
 
     void wheel(int d) {
-        long now = ClassicView.now();
-        // a slow click, or one the other way, ends the run: a slow turn is one row per click, always
-        run = d == lastDir && now - lastWheel <= ACCEL_GAP_MS ? run + 1 : 0;
-        lastDir = d;
-        lastWheel = now;
+        turn.click(d);
         if (count() == 0) return;
         int step = step(), was = sel;
         sel = Math.max(0, Math.min(count() - 1, sel + d * step));          // stops at the ends, no wrap
         scroll();
         if (sel != was) marquee.reset();
-        if (step > 1 && sortKey(sel) != null) letterUntil = now + LETTER_MS;
+        if (step > 1 && sortKey(sel) != null) letterUntil = ClassicView.now() + LETTER_MS;
     }
 
     /** Rows the click that just came moves: 1, unless the list is long and the wheel has been turning fast. */
     int step() {
         int n = count();
-        if (n < ACCEL_MIN_ROWS) return 1;
-        int top = Math.max(2, n / ACCEL_CROSS);
-        return Math.min(top, 1 << Math.min(run / ACCEL_RUN, 16));
+        return n < ACCEL_MIN_ROWS ? 1 : turn.step(1, Math.max(2, n / ACCEL_CROSS));
     }
 
     /** The letter to show over the list right now: the selected row's, in capitals; "#" for a digit or a sign. null = none. */

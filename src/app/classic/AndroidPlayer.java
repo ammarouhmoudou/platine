@@ -139,7 +139,7 @@ final class AndroidPlayer implements Player {
     public void seekTo(int ms) {
         if (released || song == null) return;
         int to = Math.max(0, duration > 0 ? Math.min(duration, ms) : ms);
-        if (state == PREPARING) { pendingSeek = to; return; }
+        if (state == PREPARING) { pendingSeek = lastPos = to; return; }
         if (state == IDLE) { resumeAt = to; return; }
         seek(to);
     }
@@ -234,6 +234,7 @@ final class AndroidPlayer implements Player {
         duration = 0;
         seekTarget = -1;
         pendingSeek = -1;
+        lastPos = startMs;
         // A new MediaPlayer for each song: whatever the old one still reports (a late "prepared" after skipping
         // fast) then fails the "p != mp" test in the listeners instead of being taken for this song.
         drop();
@@ -300,8 +301,9 @@ final class AndroidPlayer implements Player {
     }
 
     /**
-     * The song cannot be played. Back to idle; when it was meant to play and skipping makes sense, behave as if
-     * it had ended so the queue moves on, but not for ever through a card full of unreadable files.
+     * The song cannot be played. Back to idle; when it was meant to play and skipping makes sense, say so and call
+     * `done` as at the end of a song: Playback moves on, or stays here when there is no other song. Not for ever through
+     * a card full of unreadable files.
      * Said on screen only when the file is at fault (skip), not when the player itself broke down.
      */
     private void failed(String why, boolean skip) {
@@ -309,7 +311,7 @@ final class AndroidPlayer implements Player {
         boolean was = wantPlay;
         wantPlay = false;
         resumeOnGain = false;
-        if (!skip) resumeAt = lastPos;
+        resumeAt = lastPos;                                          // the place is kept: Play tries again from there
         close();
         errors++;
         final int mine = load;

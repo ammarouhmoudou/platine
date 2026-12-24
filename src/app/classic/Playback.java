@@ -11,6 +11,7 @@ import java.util.List;
  *
  * Shuffle (off | songs | albums) and repeat (off | one | all) are prefs, read each time the next song is picked,
  * so changing them in Settings acts on the queue that is already playing.
+ * Session keeps the queue and the place in it over a restart.
  */
 final class Playback {
 
@@ -19,6 +20,7 @@ final class Playback {
 
     private final ClassicView v;
     private final SilentPlayer silent;
+    private final Session session;
     private Player real;                         // the host's player, once seen
     private Player active;                       // the one holding the current song
 
@@ -26,23 +28,33 @@ final class Playback {
     private int[] order = new int[0];            // play order: indexes into queue
     private int at = -1;                         // position in order; -1 = nothing loaded
     private String orderedFor = "off";           // shuffle pref the order was built for
+    private boolean failed;                      // the player said that the loaded song's file cannot be played
+    private boolean afterFailed;                 // the one loaded before it could not be played: see unopened()
 
     // One "song ended" per backend: an end reported late by the backend that no longer holds the song is ignored.
     private final Runnable silentEnded = new Runnable() {
         public void run() { if (active == silent) advance(true); }
     };
     private final Runnable realEnded = new Runnable() {
-        public void run() { if (real != null && active == real) advance(true); }
+        public void run() {
+            if (real == null || active != real) return;
+            if (failed) skip(); else advance(true);
+        }
     };
     // Said for every such song, also one that is skipped: picked by hand, it would otherwise just not start.
     private final Runnable realUnplayable = new Runnable() {
-        public void run() { if (real != null && active == real && hasSong()) v.toast("Cannot play " + current().title); }
+        public void run() {
+            if (real == null || active != real || !hasSong()) return;
+            failed = true;
+            v.toast("Cannot play " + current().title);
+        }
     };
 
     Playback(ClassicView v) {
         this.v = v;
         silent = new SilentPlayer(v);
         silent.setOnCompletion(silentEnded);
+        session = new Session(v, this);
     }
 
     /** The host's player (null = none). Asked each time: the host may only have one after it started. */
@@ -59,22 +71,39 @@ final class Playback {
     // ---- queue ----
 
     /** Replaces the queue and starts playing queue[index]. */
-    void play(List<Library.Song> songs, int index) { set(songs, index, true); }
+    void play(List<Library.Song> songs, int index) { set(songs, index, true, 0); }
 
-    /** Loads queue[index] paused at positionMs: for the PNG preview, or to restore a session. */
-    void cue(List<Library.Song> songs, int index, int positionMs) {
-        set(songs, index, false);
-        if (hasSong() && positionMs > 0) { active.seekTo(positionMs); changed(); }
+    /** Loads queue[index] paused at positionMs: for the PNG preview. */
+    void cue(List<Library.Song> songs, int index, int positionMs) { set(songs, index, false, positionMs); }
+
+    /**
+     * Picks up where the last run left off, paused: sound never starts by itself. The view calls it with every library
+     * it is given. The first ones can hold only a part of the music, while the player is still indexing it: so this
+     * tries again, and fills up the queue it brought back, until somebody plays something. Nothing is written before that.
+     */
+    void resume(Library lib) {
+        if (lib.demo || hasSong() && session.keeping()) return;
+        Session.Saved was = session.read(lib);
+        if (was == null) return;
+        boolean loaded = hasSong();              // brought back from a smaller library: the same song, only its queue grows
+        queue = was.queue;
+        order = was.order;
+        orderedFor = was.mode;
+        at = was.at;
+        reorder();                               // only when Shuffle was changed since it was saved
+        if (!loaded) open(false, was.ms);
+        changed();
     }
 
-    private void set(List<Library.Song> songs, int index, boolean autoplay) {
+    private void set(List<Library.Song> songs, int index, boolean autoplay, int positionMs) {
         if (songs == null || songs.isEmpty()) return;
         queue = new ArrayList<Library.Song>(songs);
         int first = Math.max(0, Math.min(queue.size() - 1, index));
         orderedFor = mode();
         order = build(orderedFor, first);
         at = "off".equals(orderedFor) ? first : 0;
-        load(autoplay);
+        session.queueChanged();
+        load(autoplay, positionMs);
     }
 
     /** Every song in the library, in random order, whatever the shuffle setting says. */
@@ -86,12 +115,18 @@ final class Playback {
         orderedFor = mode();
         order = identity(all.size());            // the list itself is shuffled
         at = 0;
+        session.queueChanged();
         load(true);
     }
 
-    /** Stops and forgets the queue (the library was replaced). */
+    /**
+     * Stops and unloads the queue (the library was replaced). What is saved stays, with the place up to now: a song that
+     * is missing may only be missing until the player has indexed its music again, and then resume() finds it.
+     */
     void clear() {
         if (active != null) active.pause();
+        session.write();
+        session.stop();
         queue = new ArrayList<Library.Song>();
         order = new int[0];
         at = -1;
@@ -99,25 +134,38 @@ final class Playback {
     }
 
     /**
-     * The library was read again: keep the queue when the loaded song is still in it (same files, new Song
-     * objects); the player is not touched, so the song goes on. Otherwise clear().
+     * The library was read again: keep the queue and its order when the loaded song is still in it (same files, new
+     * Song objects); the player is not touched, so the song goes on. Otherwise clear().
      */
     void carry(Library next) {
         Library.Song cur = current();
         if (cur == null || next.bySource(cur.source) == null) { clear(); return; }
-        int was = order[at], first = 0;
         List<Library.Song> q = new ArrayList<Library.Song>();
-        for (int i = 0; i < queue.size(); i++) {
+        int[] now = new int[queue.size()];           // where each song sits in the queue that is left; -1 = its file is gone
+        for (int i = 0; i < now.length; i++) {
             Library.Song n = next.bySource(queue.get(i).source);
-            if (n == null) continue;                 // a file that is gone
-            if (i == was) first = q.size();
-            q.add(n);
+            now[i] = n == null ? -1 : q.size();
+            if (n != null) q.add(n);
         }
+        int song = now[order[at]];
         queue = q;
-        orderedFor = mode();
-        order = build(orderedFor, first);
-        at = "off".equals(orderedFor) ? first : 0;
+        order = left(order, now, q.size());
+        at = indexOf(order, song);
+        session.queueChanged();
         changed();
+    }
+
+    /** A play order without the songs that are gone. now = where each song of the old queue sits in the new one, or -1. */
+    static int[] left(int[] order, int[] now, int size) {
+        int[] o = new int[size];
+        int k = 0;
+        for (int i : order) if (now[i] >= 0) o[k++] = now[i];
+        return o;
+    }
+
+    static int indexOf(int[] order, int song) {
+        for (int i = 0; i < order.length; i++) if (order[i] == song) return i;
+        return -1;
     }
 
     /** The shuffle pref, reduced to the three values the order knows. */
@@ -196,6 +244,7 @@ final class Playback {
         orderedFor = mode;
         order = build(mode, cur);
         at = "off".equals(mode) ? cur : 0;
+        session.queueChanged();
     }
 
     /** Settings > Shuffle was changed (the view calls this): "n OF m" follows the new order without waiting for a skip. */
@@ -209,7 +258,13 @@ final class Playback {
 
     void toggle() {
         if (!hasSong()) return;
-        if (active.isPlaying()) active.pause(); else active.play();
+        if (active.isPlaying()) {
+            active.pause();
+        } else {
+            failed = false;                      // asked by hand: the file gets another try
+            active.play();
+            session.begin();
+        }
         changed();
     }
 
@@ -226,6 +281,7 @@ final class Playback {
         reorder();
         if (positionMs() > RESTART_MS || (at == 0 && !"all".equals(v.pref("repeat")))) {
             active.seekTo(0);
+            session.begin();
             changed();
             return;
         }
@@ -251,6 +307,7 @@ final class Playback {
             } else if ("albums".equals(orderedFor)) {
                 order = build(orderedFor, order[0]);
             }
+            session.queueChanged();
             at = 0;
         } else {
             at = 0;                              // end of the queue: back to the top, stopped
@@ -259,14 +316,41 @@ final class Playback {
         load(go);
     }
 
-    private void load(boolean autoplay) {
+    /**
+     * The file of the loaded song cannot be played: on to the next one. With no other song to go to it stays loaded,
+     * stopped at its place, and Play tries it again: for an audiobook, "the end of the queue" would be its start.
+     */
+    private void skip() {
+        String repeat = v.pref("repeat");
+        boolean last = at + 1 >= order.length && !("all".equals(repeat) && order.length > 1);
+        if (last || "one".equals(repeat)) changed(); else advance(true);
+    }
+
+    /**
+     * The song before could not be played, and the file of this one has not opened yet either. Then nothing is saved:
+     * when the whole storage is away every song fails, and the place that was saved is still the right one.
+     */
+    boolean unopened() { return afterFailed && active.durationMs() <= 0 && active.positionMs() <= 0; }
+
+    private void load(boolean autoplay) { load(autoplay, 0); }
+
+    private void load(boolean autoplay, int positionMs) {
+        open(autoplay, positionMs);
+        session.loaded();
+        changed();
+    }
+
+    /** Hands the current song to its player. */
+    private void open(boolean autoplay, int positionMs) {
         Library.Song s = current();
+        afterFailed = failed;
+        failed = false;
         Player p = s.source != null && real() != null ? real : silent;
         if (active != null && active != p) active.pause();
         active = p;
         applyVolume();
         p.load(s, autoplay);
-        changed();
+        if (positionMs > 0) p.seekTo(positionMs);
     }
 
     void seekBy(int ms) {
@@ -274,6 +358,7 @@ final class Playback {
         int d = durationMs();
         int max = d > 0 ? Math.max(0, d - 1000) : Integer.MAX_VALUE;   // length not known yet: the backend limits it
         active.seekTo(Math.max(0, Math.min(max, positionMs() + ms)));
+        session.begin();
         changed();
     }
 
@@ -314,8 +399,20 @@ final class Playback {
         return d > 0 ? d : current().lengthMs;
     }
 
-    /** The view is going away: stop. The host's player is only paused; the host that made it releases it. */
+    /** Something about the playback changed, here or in the player itself (the view calls this). */
+    void keep() { session.changed(); }
+    /** The screen goes off: save the place now. */
+    void keepNow() { session.write(); }
+    /** The queue as Session saves it. */
+    String queueText() { return Session.text(orderedFor, order, queue); }
+
+    /**
+     * The view is going away: save the place, then stop. The host's player is only paused; the host that made it
+     * releases it.
+     */
     void release() {
+        session.write();
+        session.stop();
         silent.release();
         if (real != null) { real.pause(); real.setOnCompletion(null); real.setOnUnplayable(null); real = null; }
         active = null;

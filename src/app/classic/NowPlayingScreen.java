@@ -6,13 +6,17 @@ import android.graphics.Paint;
 /**
  * Now Playing: cover, title / artist / album, "n OF m", and the progress row.
  * Wheel = volume (the progress row shows the volume for 2 s). Centre = scrub: the knob grows, the wheel moves
- * 5 s per detent, centre again or 3 s without a turn leaves. Nothing loaded = an empty state.
+ * 5 s per detent, more when it is turned fast in a long track (see wheel()); centre again or 3 s without a turn
+ * leaves. Nothing loaded = an empty state.
  */
 final class NowPlayingScreen extends Screen {
     static final long VOLUME_MS = 2000, SCRUB_MS = 3000;
-    static final int SCRUB_STEP_MS = 5000;
+    static final int SCRUB_STEP_MS = 5000;   // a slow click, always
+    static final int SCRUB_END_MS = 30000;   // a sped-up scrub stops this long before the end of the track
 
     private long volumeUntil, scrubUntil;
+    private final WheelTurn turn = new WheelTurn();     // clicks of the scrub only: the volume does not count
+    private Library.Song scrubbed;                      // the song the last of them moved through
 
     NowPlayingScreen(ClassicView v) { super(v, "Now Playing"); }
 
@@ -20,11 +24,24 @@ final class NowPlayingScreen extends Screen {
     private boolean scrubbing() { return ClassicView.now() < scrubUntil; }
     private boolean volume() { return ClassicView.now() < volumeUntil; }
 
+    /**
+     * A scrub click follows the rule of the long lists: 5 s, doubling while the wheel turns fast, up to the whole track
+     * in about ACCEL_CROSS clicks (ten hours = 12.5 minutes a click). A track that 5 s a click already crosses in that
+     * many (4 minutes), or whose length is not known yet, never speeds up.
+     */
     void wheel(int d) {
         Playback pb = v.playback();
         if (!pb.hasSong()) return;
         if (scrubbing()) {
-            pb.seekBy(d * SCRUB_STEP_MS);
+            // another song came in the middle of a turn: the speed was for the length of the one before
+            if (pb.current() != scrubbed) turn.reset();
+            scrubbed = pb.current();
+            turn.click(d);
+            int top = pb.durationMs() / ListScreen.ACCEL_CROSS, step = turn.step(SCRUB_STEP_MS, top);
+            // At full speed the end comes in no time, and a track that ends is left: an audiobook would lose its place.
+            // Only slow clicks go on into the last half minute, so also not the first ones of another fast turn.
+            if (d > 0 && turn.fast() && top > SCRUB_STEP_MS) step = Math.max(0, Math.min(step, pb.durationMs() - SCRUB_END_MS - pb.positionMs()));
+            pb.seekBy(d * step);
             scrubUntil = ClassicView.now() + SCRUB_MS;
         } else {
             pb.volumeBy(d);
@@ -39,6 +56,7 @@ final class NowPlayingScreen extends Screen {
         } else {
             scrubUntil = ClassicView.now() + SCRUB_MS;
             volumeUntil = 0;
+            turn.reset();                                        // also after leaving the screen: onHide() ends the scrub
         }
         return null;
     }

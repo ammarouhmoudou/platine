@@ -133,6 +133,7 @@ public class ClassicView extends View {
         lib = l;
         flow = -1;
         playback.carry(l);                           // the queue held songs of the old library
+        playback.resume(l);                          // until something is played: where the last run left off
         // The boot mark and Screen Lock do not show the library, so they stay on top as they are: the mark keeps
         // spinning from where it was, and a locked player stays locked when its music is read again.
         Screen top = stack.peek();
@@ -191,7 +192,7 @@ public class ClassicView extends View {
 
     /** Saves, and applies at once what the view itself owns: theme, brightness, backlight, volume. */
     void setPref(String key, String value) {
-        if (host != null) host.putPref(key, value); else memory.put(key, value);
+        storePref(key, value);
         if (key.equals("theme")) {
             th = Theme.byName(pref("theme"));
             setBackgroundColor(th.bg);
@@ -205,9 +206,16 @@ public class ClassicView extends View {
         invalidate();
     }
 
-    /** Reset Settings: everything back to DEFAULTS. */
+    /** Saves and nothing more: for what no screen shows (Session), so that it costs no redraw. */
+    void storePref(String key, String value) {
+        if (host != null) host.putPref(key, value); else memory.put(key, value);
+    }
+
+    /** Reset Settings: everything back to DEFAULTS. What was playing is not a setting: it is saved again as it was. */
     void clearPrefs() {
+        String queue = pref(Session.QUEUE), at = pref(Session.AT);
         if (host != null) host.clearPrefs(); else memory.clear();
+        if (at.length() > 0) { storePref(Session.QUEUE, queue); storePref(Session.AT, at); }
         th = Theme.byName(pref("theme"));
         setBackgroundColor(th.bg);
         radio.load();
@@ -292,6 +300,7 @@ public class ClassicView extends View {
         removeCallbacks(ticker);
         tickEvery = 0;
         removeCallbacks(dim);
+        playback.keepNow();                          // the next thing may be the power switch
     }
 
     /** The screen is back: full brightness, the dim timer from zero, and the top screen's redraw timer again. */
@@ -316,8 +325,11 @@ public class ClassicView extends View {
         arm();
     }
 
-    /** Playback calls this on every change (song, play / pause, seek). */
-    void playbackChanged() { changed(); }
+    /** Every change of the playback ends here (song, play / pause, seek), also one the host's player made by itself. */
+    void playbackChanged() {
+        playback.keep();
+        changed();
+    }
 
     // ---- stack ----
 

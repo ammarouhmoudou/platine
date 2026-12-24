@@ -32,6 +32,18 @@ The app still reports version 0.1.
   screens say so, instead of listing the demo albums or claiming that the player is empty. An empty player and a
   player that is still reading no longer look the same. *The reading itself only happens on the Y1 (the media
   index), so how long this stays up there is not checked; in the emulator the state is reached by the crawler only.*
+- **Picks up where you left off.** After a restart the same queue is loaded, on the same song, at the same place, and
+  paused: nothing sounds until Play is pressed. A shuffled queue keeps its order, so "n OF m" and the songs still to
+  come are the same. An audiobook that was loaded is back at its place too; playing something else in between still
+  loses it. The place is saved on a pause, on a new song, when the screen goes off and every 30 seconds while playing,
+  so a battery that dies loses the last half minute at most, a scrub made in it included. Songs whose files are gone
+  leave the queue; if the one that was loaded is gone, nothing is loaded, and it is back when the file is. While the
+  player is still indexing its music, the queue fills up as songs are found, until Play is pressed. Reset Settings
+  does not touch what is playing, and demo songs are never kept. *The crawler restarts the shared code in the middle
+  of songs, with shuffle on, with files missing, with a library that arrives in parts and with damaged saved data, and
+  counts the writes. Tried in a browser on 24 Dec with the emulator's Restart button, and by stopping the emulator
+  and starting it again. The Y1's side, its player opening the song at the saved place and the file the queue is kept
+  in, is only compiled.*
 
 ### Fixed
 
@@ -58,11 +70,20 @@ The app still reports version 0.1.
   too, instead of over that result. Holding an artist still does nothing, as in Artists.
 
 - **A song that cannot be played is named in a toast**, "Cannot play" and its title. The queue already went on to the
-  next song, and stopped after three bad files in a row, but nothing on the screen said why.
+  next song, and stopped after three bad files in a row, but nothing on the screen said why. When there is no next
+  song (an audiobook, the end of the queue, Repeat One) it now stays loaded at its place, stopped, and Play tries it
+  again; it used to go back to 0:00 or to the top of the queue.
   *The crawler checks this with the emulator's player; the Y1's own player follows the same rule but is only compiled.*
 
 ### Changed
 
+- **Scrubbing speeds up in long tracks.** On Now Playing, centre then wheel still moves 5 seconds per slow click, and
+  now a fast, steady turn doubles that step, up to the whole track in about 48 clicks (12.5 minutes a click in a
+  ten-hour audiobook, which takes under 100 clicks with the run-up). A slow click or a change of direction is
+  5 seconds again at once. In such a track a fast turn stops 30 seconds before the end, so that it cannot run out of an
+  audiobook; slow clicks go on from there. A track of 4 minutes or less, or one whose length is not known yet, stays
+  at 5 seconds per click. *What counts as "fast" is the same 80 ms as in the long lists, a guess until the real wheel has been
+  timed.*
 - **Clear Playlist asks first.** Clearing On-The-Go opens a question with Cancel highlighted; only the
   "Clear Playlist" row empties the list.
 - **Toasts stay 2 seconds** instead of 1.2, so a line such as "Added to On-The-Go" can be read. When the selected
@@ -88,10 +109,12 @@ The app still reports version 0.1.
   is deleted. It used to empty the folders of the emulator that was running there, then end in a Java error.
 - When the app crashes in the emulator, the page says so with the cause and the line of code, until a button works
   again. It used to say nothing, or that the server had stopped. A crash in one of the app's timers is shown too,
-  and now makes `crawl.ps1` fail. *The page's script is checked against a stand-in server, not yet in a browser.*
+  and now makes `crawl.ps1` fail. Tried in a browser on 24 Dec, with a crash put in on purpose.
 - `crawl.ps1` compiles the desktop code and runs the crawler (NavCrawl), which now also plays chosen paths button
   by button and checks the result: the changes above, what the Controls page says, and that each setting left in
-  Settings changes something, except Language, which has one choice.
+  Settings changes something, except Language, which has one choice. It can also let time pass by itself: a song that
+  ends, with each Repeat setting, Radio's Scan, and the boot mark, whose spin now runs on the app's own clock instead
+  of the date.
 
 ## 0.1 - 9 Dec 2026
 

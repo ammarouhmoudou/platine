@@ -6,8 +6,10 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TreeSet;
 
 /**
@@ -62,7 +64,9 @@ final class Library {
     final List<Album> albums;
     final List<Song> audiobooks;
     final boolean demo;
-    private List<Song> all;          // every album song, A-Z (built on first use)
+    // Both are built on first use and then kept: the reader fills a library before it hands it over, nothing adds later.
+    private List<Song> all;                  // every album song, A-Z
+    private Map<String, Song> sources;       // songs and audiobooks by source, see bySource()
 
     Library(List<Album> albums, List<Song> audiobooks, boolean demo) {
         this.albums = albums == null ? new ArrayList<Album>() : albums;
@@ -194,12 +198,23 @@ final class Library {
         return l;
     }
 
-    /** The song (or audiobook) with this source, or null. Sources are saved in prefs (On-The-Go). */
+    /**
+     * The song (or audiobook) with this source, or null. Sources are saved in prefs (On-The-Go, and the queue
+     * in Session). Two songs with the same source: the first one, in the order of allSongs() and then of the audiobooks.
+     */
     Song bySource(String source) {
         if (source == null) return null;
-        for (Song s : allSongs()) if (source.equals(s.source)) return s;
-        for (Song s : audiobooks) if (source.equals(s.source)) return s;
-        return null;
+        if (sources == null) {
+            Map<String, Song> m = new HashMap<String, Song>();
+            for (Song s : allSongs()) keep(m, s);
+            for (Song s : audiobooks) keep(m, s);
+            sources = m;
+        }
+        return sources.get(source);
+    }
+
+    private static void keep(Map<String, Song> m, Song s) {
+        if (s.source != null && !m.containsKey(s.source)) m.put(s.source, s);
     }
 
     /** What the albums say they hold. In the demo that is more than allSongs().size(): only one album lists its songs. */

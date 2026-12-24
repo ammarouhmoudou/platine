@@ -493,6 +493,7 @@ final class ControlsScreen extends TextScreen {
         head("Now Playing");
         para("Wheel: volume.");
         para("Centre, then wheel: moves through the song, " + NowPlayingScreen.SCRUB_STEP_MS / 1000 + " seconds a click. "
+                + "Turned fast in a long song, it speeds up. "
                 + "Centre again to leave, or wait " + NowPlayingScreen.SCRUB_MS / 1000 + " seconds.");
         gap(10);
         head("Screen Lock");

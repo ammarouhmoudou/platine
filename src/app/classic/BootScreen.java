@@ -16,7 +16,7 @@ final class BootScreen extends Screen {
 
     static final int TURNS = 2;
 
-    private final long born = System.currentTimeMillis();
+    private final long born = ClassicView.now();     // the wall clock can jump while the player starts
 
     BootScreen(ClassicView v) { super(v, ""); }
 
@@ -25,7 +25,7 @@ final class BootScreen extends Screen {
 
     private float progress() {
         if (v.still) return 1f;
-        return Math.max(0f, Math.min(1f, (System.currentTimeMillis() - born) / (float) ClassicView.BOOT_MS));
+        return Math.max(0f, Math.min(1f, (ClassicView.now() - born) / (float) ClassicView.BOOT_MS));
     }
 
     /** The notch's angle now: NOTCH_DEG minus what is left of the turns, eased so it settles instead of stopping dead. */

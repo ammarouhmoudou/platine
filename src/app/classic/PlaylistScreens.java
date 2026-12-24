@@ -68,7 +68,7 @@ final class PlaylistsScreen extends MenuScreen {
         songs = OnTheGo.songs(v).size();
     }
 
-    // counted when the screen comes on top, not at every draw: each source is looked up in the whole library
+    // counted when the screen comes on top, not at every draw: the saved sources have to be read and looked up
     void onShow() { songs = OnTheGo.songs(v).size(); }
 
     void draw(Canvas c) {

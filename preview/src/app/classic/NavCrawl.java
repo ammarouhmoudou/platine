@@ -77,7 +77,7 @@ public class NavCrawl {
                         v.onSizeChanged(ClassicView.REF_W, ClassicView.REF_H, 0, 0);
                         v.back();                        // ends the boot screen
                         try { visit(0, "main"); } catch (RuntimeException e) { fail("main", e); }
-                        v.release();
+                        release("main");
                         if (shooting) sheets(t.name.toLowerCase());
                         System.out.println(names.get(li) + ", " + t.name + ": " + screens + " screens, " + rows
                                 + " rows, " + (fails.size() - before) + " problems");
@@ -88,7 +88,7 @@ public class NavCrawl {
                     shooting = shots != null;
                     checked = 0;
                     try { checks(t); } catch (RuntimeException e) { fail("checks", e); }
-                    v.release();
+                    release("checks");
                     if (shooting) sheets(t.name.toLowerCase() + "-checks");
                     System.out.println("checks, " + t.name + ": " + checked + " checked, " + (fails.size() - before) + " problems");
                 }
@@ -105,6 +105,11 @@ public class NavCrawl {
     static void fail(String path, Throwable e) {
         StackTraceElement[] st = e.getStackTrace();
         fails.add(path + ": " + e + (st.length > 0 ? " at " + st[0] : ""));
+    }
+
+    /** Lets the view go. It saves on the way out, and if that throws, the problems found so far must still be printed. */
+    static void release(String path) {
+        try { v.release(); } catch (RuntimeException e) { fail(path + " (release)", e); }
     }
 
     static void draw() { v.onDraw(canvas); }
@@ -292,16 +297,23 @@ public class NavCrawl {
         settings(t);
         reading(t);
         unplayable(t);
-        try { longLists(t); accents(t); marquee(t); controls(t); toastPlace(t); searchHold(t); } finally { ClassicView.runClockForPreview(); }
+        timers(t);
+        sources();
+        try { longLists(t); longTracks(t); accents(t); marquee(t); controls(t); toastPlace(t); searchHold(t); } finally { ClassicView.runClockForPreview(); }
     }
 
     /** The least a host can be: settings in memory, and the emulator's player with no browser page behind it. */
     static final class PlayerHost implements Host {
         final java.util.Map<String, String> prefs = new java.util.HashMap<String, String>();
         final WebPlayer player;
+        int writes, queueWrites;                         // of the saved session: its place, its queue
         PlayerHost(Library l) { player = new WebPlayer(l); }
         public String getPref(String key, String def) { String s = prefs.get(key); return s == null ? def : s; }
-        public void putPref(String key, String value) { prefs.put(key, value); }
+        public void putPref(String key, String value) {
+            prefs.put(key, value);
+            if (key.equals(Session.AT)) writes++;
+            if (key.equals(Session.QUEUE)) queueWrites++;
+        }
         public void clearPrefs() { prefs.clear(); }
         public Player player() { return player; }
         public void setBrightness(int percent) { }
@@ -309,13 +321,18 @@ public class NavCrawl {
         public void click() { }
 
         /** What the page reports about the song and seek it was last given: this file does not play. */
-        void refuse() { say(true); }
+        void refuse() { say(0, false, false, true); }
         /** The same, for a song that is coming out. */
-        void sound() { say(false); }
-        private void say(boolean failed) {
+        void sound() { say(0, true, false, false); }
+        /** The song is at ms, and stands there until the next report: the real time that goes by does not count. */
+        void at(int ms) { say(ms, false, false, false); }
+        void end() { say(0, false, true, false); }
+        /** The number of the load the page was last told about. */
+        int load() { return Integer.parseInt(player.command().replaceAll(".*&g=(\\d+)&.*", "$1")); }
+        private void say(int ms, boolean moving, boolean ended, boolean failed) {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("&g=(\\d+)&p=\\d+&sg=(\\d+)").matcher(player.command());
             if (!m.find()) throw new IllegalStateException(player.command());
-            player.report(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), 0, 0, !failed, false, failed);
+            player.report(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), ms, 0, moving, ended, failed);
         }
     }
 
@@ -354,8 +371,24 @@ public class NavCrawl {
         pb.play(a.songs, 4);
         h.refuse();
         check("Cannot play Song 5".equals(v.toastForPreview()), "the last song of the queue cannot be played: a toast says so too");
-        check(pb.current() == a.songs.get(0) && !pb.playing(), "and the queue is back at its first song, stopped");
+        check(pb.current() == a.songs.get(4) && !pb.playing(), "with no song after it, it stays there, stopped");
+        v.setPref("repeat", "one");
+        pb.play(a.songs, 1);
+        h.sound();                                       // it plays, then breaks off: not the second bad one in a row
+        h.refuse();
+        check(pb.current() == a.songs.get(1) && !pb.playing(), "Repeat One: the same");
+        pb.toggle();
+        h.sound();
+        h.end();
+        check(pb.current() == a.songs.get(1) && pb.playing(), "Play by hand, and this time it plays: its end is an ordinary one again");
+        v.setPref("repeat", "all");
+        pb.play(a.songs, 4);
+        h.sound();
+        h.refuse();
+        check(pb.current() == a.songs.get(0) && pb.playing(), "Repeat All: after the last one comes the first");
+        v.setPref("repeat", "off");
 
+        pb.cue(a.songs, 0, 0);
         v.settleForPreview();
         h.refuse();
         check(v.toastForPreview() == null, "a file that fails while nothing should play: no toast yet");
@@ -365,6 +398,698 @@ public class NavCrawl {
         h.refuse();
         check(pb.current() == a.songs.get(2) && !pb.playing() && "Cannot play Song 3".equals(v.toastForPreview()),
                 "three in a row: it stops there, and the toast names the last one");
+    }
+
+    /** What happens with no button pressed. Time stands still here and passes only through View.advance(). */
+    static void timers(Theme t) {
+        View.manualTime(ClassicView::now, ClassicView::stepClockForPreview);
+        try {
+            timerOrder(t);
+            songEnds(t);
+            scanEnds(t);
+            bootEnds(t);
+            restarts(t);
+        } finally {
+            View.realTime();
+            ClassicView.runClockForPreview();
+            release("timers");                           // its timers were dropped: nothing may think it still runs
+        }
+    }
+
+    /** A player with the demo library, whose songs run on SilentPlayer, still on its boot screen. */
+    static void demoPlayer(Theme t) {
+        if (v != null) v.release();
+        v = new ClassicView(null);
+        v.setTheme(t, false);
+        v.onSizeChanged(ClassicView.REF_W, ClassicView.REF_H, 0, 0);
+    }
+
+    /** The song that is loaded is queue[index], from its start. */
+    static boolean atStart(int index) {
+        Playback pb = v.playback();
+        return pb.index() == index && pb.positionMs() == 0;
+    }
+
+    /** View.advance() itself, which every check below stands on: what is due runs in order, each at its own time. */
+    static void timerOrder(Theme t) {
+        demoPlayer(t);
+        v.back();                                        // ends the boot screen, which redraws on a timer
+        final long start = ClassicView.now();
+        final StringBuilder ran = new StringBuilder();
+        String[] names = {"c", "a", "b", "d"};
+        int[] due = {30, 10, 30, 20};
+        for (int i = 0; i < names.length; i++) {
+            final String name = names[i];
+            v.postDelayed(() -> ran.append(name).append(ClassicView.now() - start).append(' '), due[i]);
+        }
+        View.advance(25);
+        check(ran.toString().equals("a10 d20 ") && ClassicView.now() == start + 25, "timers: only what is due runs (" + ran + ")");
+        View.advance(25);
+        check(ran.toString().equals("a10 d20 c30 b30 "), "timers run by their time, then as they were posted, each at its own time (" + ran + ")");
+    }
+
+    /** A song that ends by itself: the next one starts, or what Repeat says instead. A paused song does not end. */
+    static void songEnds(Theme t) {
+        demoPlayer(t);
+        v.back();                                        // ends the boot screen
+        Playback pb = v.playback();
+        List<Library.Song> songs = v.lib().allSongs();
+        int last = songs.size() - 1;
+
+        pb.play(songs, 0);
+        int length = pb.durationMs();
+        check(length > 0 && last > 1, "the demo has songs with a length");
+        View.advance(length - 1);
+        check(pb.index() == 0 && pb.playing() && pb.positionMs() == length - 1, "a demo song plays up to its last moment");
+        View.advance(1);
+        check(atStart(1) && pb.playing(), "it ends, and the next one starts by itself");
+
+        length = pb.durationMs();
+        View.advance(length / 2);
+        v.playPause();
+        View.advance(2L * length);
+        check(pb.index() == 1 && !pb.playing() && pb.positionMs() == length / 2, "a paused song stays where it is and does not end");
+        v.playPause();
+        View.advance(length - length / 2);
+        check(atStart(2) && pb.playing(), "played on, it ends after what was left of it");
+        pb.play(songs, 0);
+        View.advance(pb.durationMs() + 5000);
+        check(pb.index() == 1 && pb.positionMs() == 5000, "the next one starts at the moment the last one ends");
+
+        v.setPref("repeat", "one");
+        pb.play(songs, 0);
+        length = pb.durationMs();
+        View.advance(length);
+        check(atStart(0) && pb.playing(), "Repeat One: the song that ends starts again");
+        View.advance(length);
+        check(atStart(0) && pb.playing(), "and again");
+
+        v.setPref("repeat", "all");
+        pb.play(songs, last);
+        View.advance(pb.durationMs());
+        check(atStart(0) && pb.playing(), "Repeat All: the last song ends and the first one plays");
+
+        v.setPref("repeat", "off");
+        pb.play(songs, last);
+        View.advance(pb.durationMs());
+        check(atStart(0) && !pb.playing(), "Repeat Off: the last song ends and the queue is back at its top, stopped");
+        View.advance(2L * pb.durationMs());
+        check(atStart(0) && !pb.playing(), "and it stays stopped");
+    }
+
+    /** Radio > Scan: the sweep, a moment on the full count, then Stations in its place. Menu cancels it. */
+    static void scanEnds(Theme t) {
+        demoPlayer(t);
+        v.back();                                        // ends the boot screen
+        press("Radio");
+        Screen radio = v.top();
+        press("Scan");
+        Screen scan = v.top();
+        check(scan instanceof ScanScreen, "Radio > Scan is on");
+        View.advance(ScanScreen.SWEEP_MS / 2);
+        int[] half = body();
+        View.advance(ScanScreen.SWEEP_MS / 2);
+        int[] full = body();
+        View.advance(ScanScreen.REST_MS - 1);
+        check(v.top() == scan && !java.util.Arrays.equals(half, full) && java.util.Arrays.equals(full, body()),
+                "the scan sweeps the band, then its full count stays up");
+        View.advance(1);
+        draw();
+        check(v.top() instanceof StationsScreen && ((ListScreen) v.top()).count() == Radio.FREQ.length - v.radio().hiddenCount(),
+                "the scan is over: Stations lists what there is");
+        v.back(); draw();
+        check(v.top() == radio, "and Menu goes back to Radio, not to the scan");
+
+        press("Scan");
+        View.advance(ScanScreen.SWEEP_MS / 2);
+        v.back();
+        View.advance(ScanScreen.SWEEP_MS + ScanScreen.REST_MS);
+        check(v.top() == radio, "Menu during a scan cancels it: Stations does not open later");
+    }
+
+    /** The boot mark spins, comes to rest and leaves by itself after BOOT_MS. */
+    static void bootEnds(Theme t) {
+        demoPlayer(t);
+        Screen boot = v.top();
+        View.advance(ClassicView.BOOT_MS / 4);
+        int[] spinning = body();
+        View.advance(ClassicView.BOOT_MS - ClassicView.BOOT_MS / 4 - 1);
+        int[] rest = body();
+        check(boot instanceof BootScreen && v.top() == boot, "the boot mark is up until BOOT_MS");
+        v.stillForPreview();
+        check(!java.util.Arrays.equals(spinning, rest) && java.util.Arrays.equals(rest, body()), "it spins, and is at rest when its time is over");
+        View.advance(1);
+        draw();
+        check(v.depth() == 1 && v.top() instanceof MenuScreen, "then it leaves by itself, onto the main menu");
+    }
+
+    // ---- picking up where the last run left off ----
+
+    /** `count` songs of 3:20 and an audiobook with no known length, read afresh: new objects each time, without the songs `gone`. */
+    static Library music(int count, Integer... gone) {
+        Library.Album a = new Library.Album("Crawl", "Nav", "2026");
+        for (int i = 1; i <= count; i++) {
+            if (java.util.Arrays.asList(gone).contains(i)) continue;
+            Library.Song s = a.add("Song " + (i < 10 ? "0" : "") + i);
+            s.source = "crawl/" + i + ".mp3";
+            s.lengthMs = 200000;
+        }
+        List<Library.Album> albums = new ArrayList<Library.Album>();
+        albums.add(a);
+        Library.Song book = new Library.Song("Book", null);
+        book.source = "crawl/book.mp3";
+        List<Library.Song> books = new ArrayList<Library.Song>();
+        books.add(book);
+        return new Library(albums, books, false);
+    }
+
+    /** The launcher starts again with the settings of h, as the emulator's Restart button does it. l = null: still reading. */
+    static void restart(Theme t, PlayerHost h, Library l) {
+        if (v != null) v.release();
+        h.player.stop();
+        v = new ClassicView(null);
+        v.setHost(h);
+        v.setTheme(t, false);
+        if (l == null) v.startReading(); else v.setLibrary(l);
+        v.onSizeChanged(ClassicView.REF_W, ClassicView.REF_H, 0, 0);
+        v.back();                                        // ends the boot screen
+    }
+
+    /** The same after the battery died: nothing could be saved on the way out. */
+    static void cut(Theme t, PlayerHost h, Library l) {
+        java.util.Map<String, String> disk = new java.util.HashMap<String, String>(h.prefs);
+        v.release();
+        h.prefs.clear();
+        h.prefs.putAll(disk);
+        restart(t, h, l);
+    }
+
+    /** What is loaded, e.g. "crawl/3.mp3, 3 of 5, 95000 paused". Paused also means that the page is told so. */
+    static String loaded(PlayerHost h) {
+        Playback pb = v.playback();
+        boolean page = h.player.command().contains("&p=1&");
+        if (page != pb.playing()) return "the page and the launcher disagree";
+        if (!pb.hasSong()) return "nothing";
+        return pb.current().source + ", " + (pb.index() + 1) + " of " + pb.size() + ", " + pb.positionMs() + (page ? " playing" : " paused");
+    }
+
+    static void loaded(PlayerHost h, String want, String what) {
+        String got = loaded(h);
+        check(got.equals(want), what + (got.equals(want) ? "" : " (want " + want + ", got " + got + ")"));
+    }
+
+    /** The sources in the order they play, read from what Session saves. */
+    static List<String> playOrder() {
+        String[] lines = v.playback().queueText().split("\n", -1), head = lines[0].split(" ");
+        List<String> l = new ArrayList<String>();
+        for (int i = 1; i < lines.length; i++) l.add(lines[head.length == 1 ? i : Integer.parseInt(head[i]) + 1]);
+        return l;
+    }
+
+    /** "crawl/12.mp3" is song 12. */
+    static int number(String source) { return Integer.parseInt(source.substring(6, source.length() - 4)); }
+
+    /** Now Playing, which is on top, and the main menu with its Now Playing row selected: pixels, at rest. */
+    static int[][] nowPlaying() {
+        int[][] two = new int[2][];
+        v.settleForPreview();
+        two[0] = body();
+        snap("Now Playing, a paused song");
+        v.back();
+        v.settleForPreview();
+        two[1] = body();
+        snap("Main menu, a paused song");
+        return two;
+    }
+
+    static void restarts(Theme t) {
+        resumesPaused(t);
+        resumesShuffled(t);
+        resumesWithSongsGone(t);
+        resumesOddQueue(t);
+        resumesUnreadable(t);
+        resumesFromGarbage(t);
+        resumesAfterReset(t);
+        resumesLater(t);
+        resumeWaits(t);
+        resumeWrites(t);
+    }
+
+    /** The song, the place and the queue are back, silent; Play goes on from there. Also when the power just went. */
+    static void resumesPaused(Theme t) {
+        Library l = music(5);
+        PlayerHost h = new PlayerHost(l);
+        restart(t, h, l);
+        loaded(h, "nothing", "a player that never played anything starts with nothing loaded");
+        v.playback().play(l.albums.get(0).songs, 2);
+        h.at(95000);
+        press("Now Playing");
+        v.playPause();
+        int[][] before = nowPlaying();
+        v.playPause();
+        h.writes = h.queueWrites = 0;
+        restart(t, h, music(5));
+        loaded(h, "crawl/3.mp3, 3 of 5, 95000 paused", "a restart in the middle of a song: same song, same place, paused");
+        check(v.playback().durationMs() == 200000, "with its length");
+        check(h.writes == 0 && h.queueWrites == 0, "the pause had saved it all: the restart writes nothing, on the way out or in");
+        check(home(v.top()) && v.toastForPreview() == null, "on the main menu, with nothing said");
+        press("Now Playing");
+        int[][] after = nowPlaying();
+        check(java.util.Arrays.equals(before[0], after[0]), "Now Playing looks as it did when the song was paused");
+        check(java.util.Arrays.equals(before[1], after[1]) && !java.util.Arrays.equals(before[0], before[1]), "and so does its row in the main menu");
+        View.advance(10L * Session.EVERY_MS);
+        loaded(h, "crawl/3.mp3, 3 of 5, 95000 paused", "it does not start by itself later either");
+        v.playPause();
+        loaded(h, "crawl/3.mp3, 3 of 5, 95000 playing", "Play goes on from there");
+        v.next();
+        loaded(h, "crawl/4.mp3, 4 of 5, 0 playing", "and Next goes to the song that followed");
+
+        cut(t, h, music(5));
+        loaded(h, "crawl/4.mp3, 4 of 5, 0 paused", "no goodbye: a new song was saved when it started");
+        v.playPause();
+        h.at(29000);
+        View.advance(Session.EVERY_MS);
+        h.at(41000);
+        cut(t, h, music(5));
+        loaded(h, "crawl/4.mp3, 4 of 5, 29000 paused", "no goodbye while playing: back at the last half minute");
+        v.playPause();
+        h.at(52000);
+        v.playPause();
+        cut(t, h, music(5));
+        loaded(h, "crawl/4.mp3, 4 of 5, 52000 paused", "no goodbye after a pause: the place of the pause");
+        v.playPause();
+        h.at(63000);
+        v.paused();
+        cut(t, h, music(5));
+        loaded(h, "crawl/4.mp3, 4 of 5, 63000 paused", "no goodbye after the screen went off: the place it had then");
+        v.playback().seekBy(5000);
+        View.advance(Session.EVERY_MS);
+        cut(t, h, music(5));
+        loaded(h, "crawl/4.mp3, 4 of 5, 68000 paused", "a scrub while paused is saved half a minute later");
+
+        v.playback().play(v.lib().albums.get(0).songs, 4);
+        h.end();
+        cut(t, h, music(5));
+        loaded(h, "crawl/1.mp3, 1 of 5, 0 paused", "the end of the queue: back at its top, as it was left");
+
+        v.playback().play(v.lib().audiobooks, 0);
+        h.at(5 * 3600000);
+        restart(t, h, music(5));
+        loaded(h, "crawl/book.mp3, 1 of 1, 18000000 paused", "an audiobook, five hours in");
+
+        // the file does not open: no toast and no skip until somebody presses Play
+        v.playback().play(v.lib().albums.get(0).songs, 1);
+        h.at(70000);
+        restart(t, h, music(5));
+        h.refuse();
+        loaded(h, "crawl/2.mp3, 2 of 5, 70000 paused", "a file that cannot be read at the start: the song and the place stay");
+        check(v.toastForPreview() == null, "and nothing is said about it");
+        v.playPause();
+        h.refuse();
+        check("Cannot play Song 02".equals(v.toastForPreview()), "Play on it: the toast");
+        loaded(h, "crawl/3.mp3, 3 of 5, 0 playing", "and the next song");
+
+        // a host without a player: the soundless clock starts where the song was
+        v.release();
+        Recorder bare = new Recorder();
+        for (int run = 0; run < 2; run++) {
+            v = new ClassicView(null);
+            v.setHost(bare);
+            v.setLibrary(music(5));
+            if (run == 0) { v.playback().play(v.lib().albums.get(0).songs, 1); View.advance(95000); }
+            else View.advance(500000);
+            Playback pb = v.playback();
+            check(pb.index() == 1 && pb.positionMs() == 95000 && pb.playing() == (run == 0), "no player: run " + (run + 1) + " is 95 s into the second song");
+            v.release();
+        }
+    }
+
+    /** With Shuffle on the songs still to come are the same ones, in the same order. */
+    static void resumesShuffled(Theme t) {
+        Library l = music(40);
+        PlayerHost h = new PlayerHost(l);
+        for (String mode : new String[]{"songs", "albums"}) {
+            restart(t, h, l);
+            v.setPref("shuffle", mode);
+            v.playback().play(l.albums.get(0).songs, 7);
+            v.next(); v.next(); v.next();
+            List<String> order = playOrder();
+            String now = loaded(h);
+            restart(t, h, music(40));
+            loaded(h, now.replace("playing", "paused"), "Shuffle " + mode + ": the same song, and the same n OF m");
+            check(playOrder().equals(order) && v.playback().index() == 3, "Shuffle " + mode + ": the order is not shuffled again");
+            List<String> walked = new ArrayList<String>(order.subList(0, 3));
+            for (int i = 3; i < 40; i++) { walked.add(v.playback().current().source); v.next(); }
+            check(walked.equals(order), "Shuffle " + mode + ": Next goes through the songs that were still to come");
+        }
+
+        v.setPref("shuffle", "songs");
+        v.playback().play(v.lib().albums.get(0).songs, 7);
+        v.next();
+        String source = v.playback().current().source;
+        h.at(30000);
+        restart(t, h, music(40));
+        v.setPref("shuffle", "off");
+        int listed = number(source);
+        loaded(h, source + ", " + listed + " of 40, 30000 paused", "Shuffle off after a restart: the queue as it was listed");
+
+        v.setPref("shuffle", "songs");
+        restart(t, h, null);
+        v.setPref("shuffle", "off");
+        v.setLibrary(music(40));
+        loaded(h, source + ", " + listed + " of 40, 30000 paused", "Shuffle changed before the music was read: the queue follows the setting");
+
+        v.playback().shuffleAll();
+        v.next();
+        List<String> order = playOrder();
+        restart(t, h, music(40));
+        check(playOrder().equals(order) && v.playback().index() == 1, "Shuffle Songs: its own order is back too");
+
+        // the order also changes without a new queue: music read again, and a new round with Repeat All
+        v.setPref("shuffle", "songs");
+        v.playback().play(v.lib().albums.get(0).songs, 7);
+        v.next(); v.next();
+        order = playOrder();
+        int behind = number(order.get(0)), ahead = number(order.get(9));
+        v.setLibrary(music(40, behind, ahead));
+        order.remove(9); order.remove(0);
+        check(playOrder().equals(order) && v.playback().index() == 1, "music read again: the songs that are left keep their order");
+        v.setLibrary(music(41, behind, ahead));
+        check(playOrder().equals(order) && v.playback().index() == 1, "a new file does not shuffle them again either");
+        restart(t, h, music(40));
+        check(playOrder().equals(order), "then a restart: still that order");
+        v.setPref("repeat", "all");
+        for (int i = v.playback().index(); i < 38; i++) v.next();
+        order = playOrder();
+        loaded(h, order.get(0) + ", 1 of 38, 0 paused", "Repeat All: a new round has begun");
+        restart(t, h, music(40));
+        check(playOrder().equals(order), "a new round, then a restart: the order of the new round");
+    }
+
+    /** Files that went while the player was off. */
+    static void resumesWithSongsGone(Theme t) {
+        Library l = music(6);
+        PlayerHost h = new PlayerHost(l);
+        restart(t, h, l);
+        v.playback().play(l.albums.get(0).songs, 3);
+        h.at(80000);
+        restart(t, h, music(6, 2, 6));
+        loaded(h, "crawl/4.mp3, 3 of 4, 80000 paused", "two other songs are gone: the queue closes up around the one that was loaded");
+        v.playPause();
+        restart(t, h, music(6));
+        loaded(h, "crawl/4.mp3, 3 of 4, 80000 paused", "and once it has played, it stays that way");
+
+        v.setPref("shuffle", "songs");
+        v.playback().play(v.lib().albums.get(0).songs, 0);
+        v.next(); v.next();
+        List<String> order = playOrder();
+        int before = number(order.get(0)), after = number(order.get(4));
+        restart(t, h, music(6, before, after));
+        order.remove(4); order.remove(0);
+        check(playOrder().equals(order), "shuffled: the songs that are left keep their order");
+        loaded(h, order.get(1) + ", 2 of 4, 0 paused", "and the count follows");
+
+        v.setPref("shuffle", "off");
+        restart(t, h, music(6));
+        v.playback().play(v.lib().albums.get(0).songs, 3);
+        h.at(80000);
+        restart(t, h, music(6, 4));
+        loaded(h, "nothing", "the song that was loaded is gone: nothing is loaded in its place");
+        restart(t, h, music(6));
+        loaded(h, "crawl/4.mp3, 4 of 6, 80000 paused", "but it was not forgotten: it is back when the file is");
+    }
+
+    /** A song that is queued twice, and one whose name has a line break: only that one cannot be kept. */
+    static void resumesOddQueue(Theme t) {
+        Library[] l = {music(5), music(5)};
+        for (Library one : l) one.albums.get(0).songs.get(3).source = "crawl/line\nbreak.mp3";
+        PlayerHost h = new PlayerHost(l[0]);
+        restart(t, h, l[0]);
+        List<Library.Song> songs = l[0].albums.get(0).songs, queue = new ArrayList<Library.Song>();
+        for (int i : new int[]{3, 0, 1, 0, 2}) queue.add(songs.get(i));
+        v.playback().play(queue, 3);
+        h.at(40000);
+        restart(t, h, l[1]);
+        loaded(h, "crawl/1.mp3, 3 of 4, 40000 paused", "a queue with the same song twice: back on the second one");
+        check(playOrder().equals(java.util.Arrays.asList("crawl/1.mp3", "crawl/2.mp3", "crawl/1.mp3", "crawl/3.mp3")),
+                "both are kept, and only the song with a line break in its name is gone");
+    }
+
+    /** A file that cannot be read when it should play, say because the storage is away: the place survives it. */
+    static void resumesUnreadable(Theme t) {
+        PlayerHost h = new PlayerHost(music(5));
+        restart(t, h, music(5));
+        v.playback().play(v.lib().audiobooks, 0);
+        h.at(5 * 3600000);
+        String book = "crawl/book.mp3, 1 of 1, 18000000 paused";
+        restart(t, h, music(5));
+        v.playPause();
+        h.refuse();
+        loaded(h, book, "an audiobook that cannot be read when Play is pressed: it stays, at its place");
+        restart(t, h, music(5));
+        loaded(h, book, "and is there after a restart");
+        v.playPause();
+        h.at(5 * 3600000);
+        h.refuse();
+        loaded(h, book, "the same when it breaks off while it plays");
+        int g = h.load();
+        v.playPause();
+        check(h.load() != g && h.player.command().contains("&s=18000000&"), "Play has the page open the file again, at that place");
+        cut(t, h, music(5));
+        loaded(h, book, "and nothing was lost when the power goes");
+
+        v.playback().play(v.lib().albums.get(0).songs, 1);
+        h.at(70000);
+        restart(t, h, music(5));
+        v.playPause();
+        h.refuse(); h.refuse(); h.refuse();
+        loaded(h, "crawl/4.mp3, 4 of 5, 0 paused", "three songs that cannot be read");
+        View.advance(2L * Session.EVERY_MS);
+        v.paused();
+        restart(t, h, music(5));
+        loaded(h, "crawl/2.mp3, 2 of 5, 70000 paused", "none of them takes the place of the one that could");
+        v.playPause();
+        h.refuse();
+        h.at(3000);
+        View.advance(Session.EVERY_MS);
+        cut(t, h, music(5));
+        loaded(h, "crawl/3.mp3, 3 of 5, 3000 paused", "a song that plays after a bad one does");
+    }
+
+    /** Saved text that is damaged: the player starts, silent, and works. */
+    static void resumesFromGarbage(Theme t) {
+        PlayerHost h = new PlayerHost(music(5));
+        // a fixed text, not one the shuffle just made: a failure can then be played again
+        String hash = String.valueOf("crawl/3.mp3".hashCode()), at = "0 95000 " + hash;
+        String songs = "\ncrawl/1.mp3\ncrawl/2.mp3\ncrawl/3.mp3\ncrawl/4.mp3\ncrawl/5.mp3", queue = "songs 2 0 4 1 3" + songs;
+        h.prefs.put("shuffle", "songs");
+        h.prefs.put(Session.QUEUE, queue);
+        h.prefs.put(Session.AT, at);
+        restart(t, h, music(5));
+        loaded(h, "crawl/3.mp3, 1 of 5, 95000 paused", "the saved text, whole");
+        check(v.playback().queueText().equals(queue), "is what would be saved again");
+        v.release();
+        String[][] bad = {{queue, ""}, {"", at}, {queue, "x"}, {queue, " "}, {queue, "0 95000"}, {queue, "-1 0 " + hash}, {queue, "5 0 " + hash},
+                {queue, "0 95000 1"}, {queue, "0 99999999999 " + hash}, {queue, at + " 1"}, {"off", at}, {"\n", at}, {"\n\n\n\n\n", at}, {" " + songs, at},
+                {"loud" + songs, at}, {"songs 2 1" + songs, at}, {"songs 2 2 2 2 2" + songs, at}, {"songs 2 0 1 3 5" + songs, at},
+                {"songs 2 0 1 3 -4" + songs, at}, {"songs 2 a b c d" + songs, at}, {queue.replace("crawl", "other"), at}};
+        int wrong = 0;
+        String first = "";                               // the first text that went wrong
+        for (String[] b : bad) {
+            h.prefs.put(Session.QUEUE, b[0]);
+            h.prefs.put(Session.AT, b[1]);
+            restart(t, h, music(5));
+            if (!loaded(h).equals("nothing") && wrong++ == 0) first = quoted(b);
+            v.release();
+        }
+        check(wrong == 0, "damaged saved text: nothing is loaded (" + wrong + " of " + bad.length + " wrong" + first + ")");
+
+        h.prefs.put(Session.QUEUE, queue);
+        h.prefs.put(Session.AT, "0 -95000 " + hash);
+        restart(t, h, music(5));
+        loaded(h, "crawl/3.mp3, 1 of 5, 0 paused", "a place before the start of the song is its start");
+        v.release();
+
+        // any character changed, taken out or doubled: whatever comes of it, nothing throws and nothing sounds
+        java.util.Random dice = new java.util.Random(17);
+        wrong = 0;
+        int back = 0;
+        for (int i = 0; i < 400; i++) {
+            String[] text = {queue, at};
+            StringBuilder b = new StringBuilder(text[i % 2]);
+            for (int k = dice.nextInt(3); k >= 0 && b.length() > 0; k--) {
+                int p = dice.nextInt(b.length());
+                switch (dice.nextInt(3)) {
+                    case 0: b.setCharAt(p, " \n-0129x".charAt(dice.nextInt(8))); break;
+                    case 1: b.deleteCharAt(p); break;
+                    default: b.insert(p, b.charAt(p));
+                }
+            }
+            text[i % 2] = b.toString();
+            h.prefs.put(Session.QUEUE, text[0]);
+            h.prefs.put(Session.AT, text[1]);
+            try {
+                restart(t, h, music(5));
+                draw();
+                String got = loaded(h);
+                if (!got.equals("nothing")) back++;
+                boolean ok = got.equals("nothing") || got.endsWith(" paused");
+                v.playPause(); v.next(); v.previous(); draw();
+                if ((!ok || !v.playback().hasSong()) && wrong++ == 0) first = quoted(text);
+            } catch (RuntimeException e) {
+                if (wrong++ == 0) first = quoted(text) + ": " + e;
+            }
+            release("damaged text");                     // before the next text is put in: it saves on the way out
+        }
+        check(wrong == 0, "400 random damages: the player starts silent and Play works (" + wrong + " wrong" + first + ")");
+        check(back > 0 && back < 400, "some of them still bring a song back, some do not (" + back + ")");
+    }
+
+    /** ", first: ..." with the two saved texts on one line. */
+    static String quoted(String[] text) { return ", first: \"" + (text[0] + "\" and \"" + text[1]).replace("\n", "\\n") + "\""; }
+
+    /** Reset Settings: what is playing is not a setting, so it is still there after a restart. */
+    static void resumesAfterReset(Theme t) {
+        PlayerHost h = new PlayerHost(music(5));
+        restart(t, h, music(5));
+        v.playback().play(v.lib().albums.get(0).songs, 2);
+        h.at(20000);
+        reset();
+        check(!h.prefs.containsKey("volume"), "Reset Settings: the settings are gone");
+        loaded(h, "crawl/3.mp3, 3 of 5, 20000 playing", "but the music plays on");
+        h.at(50000);
+        View.advance(Session.EVERY_MS);
+        cut(t, h, music(5));
+        loaded(h, "crawl/3.mp3, 3 of 5, 50000 paused", "and is kept as before");
+        reset();
+        loaded(h, "crawl/3.mp3, 3 of 5, 50000 paused", "a reset before Play is pressed: the song stays loaded");
+        cut(t, h, music(5));
+        loaded(h, "crawl/3.mp3, 3 of 5, 50000 paused", "and is there at the next start");
+
+        v.setPref("shuffle", "songs");
+        v.next(); v.next();
+        String source = v.playback().current().source;
+        reset();
+        cut(t, h, music(5));
+        loaded(h, source + ", " + number(source) + " of 5, 0 paused", "Shuffle goes back to off with the reset, and the queue with it");
+    }
+
+    /** Settings > Reset Settings > Reset. */
+    static void reset() {
+        v.setPref("volume", "35");
+        press("Settings"); press("Reset Settings");
+        v.wheel(+1); v.select(); draw();
+    }
+
+    /** The music index can be read while it is being built: what is missing from it now may be there a moment later. */
+    static void resumesLater(Theme t) {
+        PlayerHost h = new PlayerHost(music(40));
+        restart(t, h, music(40));
+        v.playback().play(v.lib().albums.get(0).songs, 30);
+        h.at(95000);
+        String whole = "crawl/31.mp3, 31 of 40, 95000 paused";
+        restart(t, h, music(10));
+        loaded(h, "nothing", "a start with ten of forty songs, and not the one that was loaded: nothing yet");
+        v.setLibrary(music(40));
+        loaded(h, whole, "then the rest arrives, and it is back");
+
+        restart(t, h, music(40, 1, 2, 3, 40));
+        loaded(h, "crawl/31.mp3, 28 of 36, 95000 paused", "a start with a part of the songs: what there is of the queue");
+        View.advance(2L * Session.EVERY_MS);
+        int g = h.load();
+        v.setLibrary(music(40));
+        loaded(h, whole, "the rest arrives: the whole queue is back");
+        check(h.load() == g, "and the song itself was not loaded a second time");
+        restart(t, h, music(40, 1, 2, 3, 40));
+        restart(t, h, music(40));
+        loaded(h, whole, "a queue that was cut short at a start is not saved that way");
+
+        // the index is emptied and built again while a book is loaded, then while one plays
+        v.playback().play(v.lib().audiobooks, 0);
+        h.at(5 * 3600000);
+        v.playPause();
+        String book = "crawl/book.mp3, 1 of 1, 18000000 paused";
+        v.setLibrary(new Library(null, null, false));
+        loaded(h, "nothing", "all the music goes: nothing is loaded");
+        v.setLibrary(music(40));
+        loaded(h, book, "it comes back, and the book with it, at its place");
+        v.playPause();
+        h.at(5 * 3600000 + 9000);
+        v.setLibrary(new Library(null, null, false));
+        restart(t, h, music(40));
+        loaded(h, book.replace("18000000", "18009000"), "a book that was playing: back at the next start, at its last second");
+
+        // a song that is played after the queue was emptied is saved every half minute, by one timer
+        v.playPause();
+        View.advance(Session.EVERY_MS / 3);
+        v.setLibrary(new Library(null, null, false));
+        v.setLibrary(music(40));
+        v.playback().play(v.lib().albums.get(0).songs, 1);
+        h.writes = 0;
+        for (int s = 1; s <= 59; s++) { h.at(s * 1000); View.advance(1000); }
+        check(h.writes == 1, "a new song after an emptied queue: one write in 59 seconds (" + h.writes + ")");
+        cut(t, h, music(40));
+        loaded(h, "crawl/2.mp3, 2 of 40, 30000 paused", "and that one is what the next start finds");
+    }
+
+    /** Only real music brings the session back, and never over something else. */
+    static void resumeWaits(Theme t) {
+        Library l = music(5);
+        PlayerHost h = new PlayerHost(l);
+        restart(t, h, l);
+        v.playback().play(l.albums.get(0).songs, 2);
+        h.at(95000);
+
+        restart(t, h, null);
+        loaded(h, "nothing", "while the music is being read, nothing is loaded");
+        v.playPause();
+        v.setLibrary(music(5));
+        loaded(h, "crawl/3.mp3, 3 of 5, 95000 paused", "it is there with the music");
+
+        restart(t, h, null);
+        v.doneReading();
+        loaded(h, "nothing", "the demo library does not bring it up");
+        v.playPause();
+        check(v.playback().playing() && v.playback().silent(), "a demo song plays instead");
+        View.advance(2L * Session.EVERY_MS);
+        v.setLibrary(music(5));
+        loaded(h, "crawl/3.mp3, 3 of 5, 95000 paused", "a demo song is not kept in its place: the real music arrives and it is back");
+
+        v.setLibrary(music(5));
+        loaded(h, "crawl/3.mp3, 3 of 5, 95000 paused", "music read again: it stays loaded");
+        v.playback().play(v.lib().albums.get(0).songs, 0);
+        h.at(7000);
+        v.setLibrary(music(5));
+        loaded(h, "crawl/1.mp3, 1 of 5, 7000 playing", "music read again after something else was started: that goes on");
+        restart(t, h, music(5));
+        loaded(h, "crawl/1.mp3, 1 of 5, 7000 paused", "and that is what the next start finds");
+    }
+
+    /** How often the saved session is written: flash memory wears, and a write must never come from a redraw. */
+    static void resumeWrites(Theme t) {
+        Library l = music(5);
+        PlayerHost h = new PlayerHost(l);
+        restart(t, h, l);
+        press("Now Playing");
+        v.playback().play(l.albums.get(0).songs, 0);
+        check(h.writes == 1 && h.queueWrites == 1, "a new queue: one write of the queue, one of the place");
+        h.writes = h.queueWrites = 0;
+        for (int s = 1; s <= 60; s++) { h.at(s * 1000); draw(); View.advance(1000); }
+        check(h.writes == 2 && h.queueWrites == 0, "a minute of playing: two writes of the place, none of the queue (" + h.writes + ", " + h.queueWrites + ")");
+        for (int i = 0; i < 300; i++) draw();
+        turn(+1, 5, 20);
+        check(h.writes == 2 && h.queueWrites == 0, "300 redraws and the volume: none");
+        v.next();
+        check(h.writes == 3 && h.queueWrites == 0, "the next song: one of the place, none of the queue");
+        v.playPause();
+        h.writes = 0;
+        for (int s = 1; s <= 600; s++) { draw(); View.advance(1000); }
+        check(h.writes == 0 && h.queueWrites == 0, "ten minutes paused: none");
+        v.select();
+        turn(+1, 20, 200);
+        check(h.writes == 0, "twenty clicks of a scrub: none yet");
+        View.advance(Session.EVERY_MS);
+        check(h.writes == 1 && h.queueWrites == 0, "then one for all of them");
     }
 
     /** Draws with the toast up, then without it: true when the selected row of the list on top is the same in both. */
@@ -1165,6 +1890,146 @@ public class NavCrawl {
         check(v.top() instanceof TunerScreen && v.radio().tuned() == 900 + 2 * ListScreen.ACCEL_RUN, "the tuner moves 0.1 MHz per click");
         v.holdMenu();
         check(home(main), "back on the main menu");
+    }
+
+    static final int TEN_HOURS = 36000000;
+
+    /** Loads queue[index] and starts a new scrub on Now Playing, which is on top. */
+    static void scrub(List<Library.Song> queue, int index) {
+        v.playback().play(queue, index);
+        ClassicView.stepClockForPreview(NowPlayingScreen.SCRUB_MS);      // the scrub before is over
+        v.select();
+    }
+
+    /**
+     * The wheel while scrubbing: 5 seconds per slow click, and a fast turn speeds up until ten hours are crossed in
+     * under a hundred clicks. A short track and one with no known length stay at 5 seconds, and so does the volume at
+     * its own step. The songs run on the emulator's player with no page behind it: they only move when the wheel does.
+     */
+    static void longTracks(Theme t) {
+        final long slow = 200, fast = 20;
+        final int five = NowPlayingScreen.SCRUB_STEP_MS, run = ListScreen.ACCEL_RUN, top = TEN_HOURS / ListScreen.ACCEL_CROSS;
+        if (v != null) v.release();
+        Library.Album a = new Library.Album("Crawl", "Nav", "2026");
+        int[] lengths = {TEN_HOURS, TEN_HOURS, ListScreen.ACCEL_CROSS * five, 0};
+        for (int i = 0; i < lengths.length; i++) {
+            Library.Song s = a.add("Track " + (i + 1));
+            s.source = "crawl/" + i + ".mp3";
+            s.lengthMs = lengths[i];
+        }
+        List<Library.Album> albums = new ArrayList<Library.Album>();
+        albums.add(a);
+        Library l = Library.of(albums);
+        v = new ClassicView(null);
+        v.setHost(new PlayerHost(l));
+        v.setTheme(t, false);
+        v.setLibrary(l);
+        v.onSizeChanged(ClassicView.REF_W, ClassicView.REF_H, 0, 0);
+        v.back();                                        // ends the boot screen
+        ClassicView.stepClockForPreview(0);
+        Playback pb = v.playback();
+        pb.play(a.songs, 0);
+        press("Now Playing");
+        check(v.top() instanceof NowPlayingScreen && pb.durationMs() == TEN_HOURS, "a track of ten hours is on Now Playing");
+
+        // slow, both ways
+        scrub(a.songs, 0);
+        turn(+1, 20, slow);
+        check(pb.positionMs() == 20 * five, "ten hours: twenty slow clicks are 5 seconds each");
+        turn(-1, 20, slow);
+        check(pb.positionMs() == 0, "and as much back");
+
+        // fast: the step doubles every ACCEL_RUN clicks, up to its top, and stays there to the end of the track
+        int clicks = 0, wrong = 0, reached = 0;
+        int stop = TEN_HOURS - NowPlayingScreen.SCRUB_END_MS;
+        while (pb.positionMs() < stop && clicks < 500) {
+            int at = pb.positionMs(), want = Math.min(top, five << Math.min(clicks / run, 16));
+            turn(+1, 1, fast);
+            clicks++;
+            if (pb.positionMs() != Math.min(stop, at + want)) wrong++;
+            if (want == top) reached++;
+            if (clicks == 60) { draw(); snap("Now Playing, a fast scrub through ten hours"); }
+        }
+        check(wrong == 0, "a fast turn: 5 seconds for " + run + " clicks, then twice that, up to the top speed (" + wrong + " clicks off)");
+        check(reached > 1 && clicks < 100, "it crosses ten hours in under 100 clicks (took " + clicks + ", " + reached + " at top speed)");
+        turn(+1, 20, fast); draw();
+        check(pb.positionMs() == stop && pb.index() == 0, "and stops half a minute before the end, however long the wheel turns on");
+        turn(+1, 2, slow);
+        check(pb.positionMs() == stop + 2 * five, "slow clicks go on from there");
+        turn(+1, 2 * run, fast);
+        check(pb.positionMs() == stop + 2 * five, "a fast turn there goes no further, and never jumps back");
+        turn(+1, 1, slow); turn(+1, 2 * run, fast);
+        check(pb.positionMs() == stop + 3 * five, "nor does another one after a pause, but for its first click");
+        turn(+1, 6, slow); draw();
+        check(pb.positionMs() == TEN_HOURS - 1000 && pb.index() == 0, "and stop one second before it, on the same track");
+
+        // the other way, and slowing down
+        int at = pb.positionMs();
+        turn(-1, 1, fast);
+        check(pb.positionMs() == at - five, "the first click the other way is 5 seconds");
+        turn(-1, 5 * run, fast);
+        check(pb.positionMs() < at - five - 5 * run * five, "a fast turn back speeds up too");
+        at = pb.positionMs();
+        turn(-1, 1, slow);
+        check(pb.positionMs() == at - five, "the turn slows down: 5 seconds again at once");
+        turn(-1, 100, fast);
+        check(pb.positionMs() == 0, "the start of the track stops it");
+
+        // a new scrub, also one after leaving the screen, and a new track: each begins with a slow turn
+        turn(+1, 3 * run, fast);
+        v.select(); v.select();
+        at = pb.positionMs();
+        turn(+1, 1, fast);
+        check(pb.positionMs() == at + five, "a new scrub begins at 5 seconds, however fast the wheel still turns");
+        turn(+1, 3 * run, fast);
+        v.back();
+        press("Now Playing");
+        v.select();
+        at = pb.positionMs();
+        turn(+1, 1, fast);
+        check(pb.positionMs() == at + five, "so does one after leaving the screen");
+        turn(+1, 3 * run, fast);
+        v.next();
+        turn(+1, 1, fast);
+        check(pb.index() == 1 && pb.positionMs() == five, "and the next track, when it comes in the middle of a turn");
+
+        // tracks that never speed up
+        scrub(a.songs, 2);
+        turn(+1, ListScreen.ACCEL_CROSS - 1, fast);
+        check(pb.positionMs() == (ListScreen.ACCEL_CROSS - 1) * five, "4 minutes: 5 seconds per click however fast");
+        scrub(a.songs, 3);
+        turn(+1, 5 * run, fast); draw();
+        check(pb.durationMs() == 0 && pb.positionMs() == 5 * run * five, "a track of unknown length: the same");
+
+        // the volume: one step per click, and the scrub after it begins at 5 seconds
+        pb.play(a.songs, 0);
+        ClassicView.stepClockForPreview(NowPlayingScreen.SCRUB_MS);
+        v.setPref("volume", "10");
+        turn(+1, 2 * run, fast);
+        check(pb.volumePercent() == 10 + 2 * run * Playback.VOLUME_STEP && pb.positionMs() == 0, "the volume does not speed up in a long track");
+        v.select();
+        turn(+1, run, fast);
+        check(pb.positionMs() == run * five, "and turning it fast does not speed up the scrub that follows");
+        v.holdMenu();
+    }
+
+    /** Library.bySource(): what On-The-Go and the queue are found by after the music is read again. */
+    static void sources() {
+        Library.Album a = new Library.Album("Crawl", "Nav", "2026");
+        Library.Song second = a.add("B Song"), first = a.add("A Song"), bare = a.add("No File");
+        second.source = first.source = "crawl/same.mp3";
+        List<Library.Album> albums = new ArrayList<Library.Album>();
+        albums.add(a);
+        List<Library.Song> books = new ArrayList<Library.Song>();
+        Library l = new Library(albums, books, false);
+        Library.Song late = a.add("Late Song"), copy = new Library.Song("Copy", null), book = new Library.Song("Book", null);
+        late.source = copy.source = "crawl/late.mp3";
+        book.source = "crawl/book.mp3";
+        books.add(copy); books.add(book);
+        check(l.bySource("crawl/same.mp3") == first, "two songs with one source: the first in A-Z order is found");
+        check(l.bySource("crawl/late.mp3") == late && l.bySource("crawl/book.mp3") == book,
+                "songs and audiobooks added before the first lookup are found, a song before an audiobook");
+        check(bare.source == null && l.bySource(null) == null && l.bySource("crawl/none.mp3") == null, "no source, or one that is gone, finds nothing");
     }
 
     /**

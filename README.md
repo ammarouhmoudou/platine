@@ -9,7 +9,7 @@
 
 <img alt="version 0.1" src="https://img.shields.io/badge/version-0.1-0d0d0d?style=flat-square&labelColor=f2efe8">
 <img alt="Android 4.2, API 17" src="https://img.shields.io/badge/android-4.2%20%C2%B7%20API%2017-0d0d0d?style=flat-square&labelColor=f2efe8">
-<img alt="APK about 85 KB" src="https://img.shields.io/badge/apk-~85%20KB-0d0d0d?style=flat-square&labelColor=f2efe8">
+<img alt="APK about 90 KB" src="https://img.shields.io/badge/apk-~90%20KB-0d0d0d?style=flat-square&labelColor=f2efe8">
 <img alt="no Gradle, no frameworks" src="https://img.shields.io/badge/build-no%20Gradle-0d0d0d?style=flat-square&labelColor=f2efe8">
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0d0d0d?style=flat-square&labelColor=f2efe8"></a>
 
@@ -41,6 +41,11 @@ No frameworks, no Android widgets: every screen is drawn by hand on one canvas, 
 - **Music**: Album Flow (a sliding row of covers), Artists, Albums, Songs, Genres, Composers, Audiobooks,
   an On-The-Go playlist (hold the centre button on a song), Search with a letter strip.
 - **Now Playing**: wheel = volume, centre then wheel = scrub, play / pause / next / previous on the ring.
+  A slow click scrubs 5 seconds; a fast, steady turn speeds up in a long track, so an audiobook of ten hours
+  is crossed in under 100 clicks.
+- **Picks up where you left off**: after a restart the same queue is there, on the same song, at the same place,
+  paused until you press Play. A shuffled queue keeps its order, and an audiobook its place, as long as nothing else
+  is played in between.
 - **Menu** goes back one screen; held for half a second, it goes straight to the main menu.
 - **Long lists**: a fast, steady turn of the wheel speeds up, so 2,000 songs are crossed in a few seconds,
   with the letter you are at shown large over the A-Z lists; a slow turn is always one row per click.
@@ -156,22 +161,23 @@ Neither command has been tried on a Y1 yet, like the rest of this section.
 - `preview/src/app/classic/NavCrawl.java` presses every row of every menu, in both looks, with the demo library,
   a real library, an empty one and a player still reading its music, and fails on any crash or row that does nothing.
   It then plays a few paths button by button and checks the result (Clear Playlist asks first, Menu held goes home,
-  a fast turn crosses a long list, a long title slides and then stops asking for redraws, each button does what the
-  Controls page says, each setting changes something except Language, which has one choice, "Reading your music…"
-  shows only while the music is read).
+  a fast turn crosses a long list or a ten-hour track, a long title slides and then stops asking for redraws,
+  a restart brings back the queue, the song and the place, paused, also from damaged saved data,
+  each button does what the Controls page says, each setting changes something except Language, which has one choice,
+  "Reading your music…" shows only while the music is read).
   `.\crawl.ps1` runs it.
 
 ## Status
 
 Verified on a PC:
 - the emulator: real playback, every menu row, both looks, Menu short and held from the keyboard and the wheel;
-- the APK builds (about 85 KB).
+- the APK builds (about 90 KB).
 
 **Not verified on a real Y1 yet**: playback through Android's MediaPlayer, the music index and covers, how long
-"Reading your music…" stays up while that index is read, the centre-button and Menu long presses, media buttons
-with the screen off, how fast the real wheel has to turn before long lists speed up, how smoothly a long title
-slides, how the TN screen renders the two looks, and how the player draws the app icon (the mark, built from flat
-shapes in `res/drawable/ic_launcher.xml`).
+"Reading your music…" stays up while that index is read, the centre-button and Menu long presses, media buttons with
+the screen off, picking up the last song after a restart, how fast the real wheel has to turn before long lists and
+the scrub speed up, how smoothly a long title slides, how the TN screen renders the two looks, and how the player
+draws the app icon (the mark, built from flat shapes in `res/drawable/ic_launcher.xml`).
 
 Not built: video, photos, podcasts, notes (they show a polite, slightly judgemental empty screen).
 The radio uses example stations: driving the Y1's FM chip from an app is not done.

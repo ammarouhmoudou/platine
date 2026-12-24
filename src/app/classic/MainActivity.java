@@ -39,7 +39,7 @@ public class MainActivity extends Activity implements Host {
     static MainActivity live;
 
     private ClassicView view;
-    private SharedPreferences prefs;
+    private SharedPreferences prefs, queuePrefs;
     private AndroidPlayer player;
     private AudioManager audio;
     private boolean longPressed;             // the centre press that is down has already acted as a hold
@@ -83,6 +83,7 @@ public class MainActivity extends Activity implements Host {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         prefs = getSharedPreferences("classic", MODE_PRIVATE);
+        queuePrefs = getSharedPreferences("classic-queue", MODE_PRIVATE);    // read in the background from here on
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
         audio.loadSoundEffects();                           // the wheel tick; they are not loaded when touch sounds are off
         player = new AndroidPlayer(this);
@@ -125,6 +126,7 @@ public class MainActivity extends Activity implements Host {
                 final boolean same = now == null || now.equals(had);
                 final boolean emptied = !same && now.equals(MediaLibrary.NONE);
                 final MediaLibrary found = same || emptied ? null : MediaLibrary.read(app);
+                if (found != null) found.library.bySource("");   // sorts and indexes here: the UI thread needs it at once
                 final boolean closed = now == null && storageExpected();
                 final boolean coming = closed || found == null && MediaLibrary.scannerRunning(app);
                 runOnUiThread(new Runnable() {
@@ -184,10 +186,17 @@ public class MainActivity extends Activity implements Host {
     }
 
     // ---- Host: settings live in SharedPreferences "classic", all as strings ----
+    //      apply() writes on another thread, but always the whole file. The queue that was playing can be thousands of
+    //      paths: in a file of its own, it is not written again with every volume click and every place in a song.
 
-    @Override public String getPref(String key, String def) { return prefs.getString(key, def); }
-    @Override public void putPref(String key, String value) { prefs.edit().putString(key, value).apply(); }
-    @Override public void clearPrefs() { prefs.edit().clear().apply(); }
+    private SharedPreferences file(String key) { return Session.QUEUE.equals(key) ? queuePrefs : prefs; }
+
+    @Override public String getPref(String key, String def) { return file(key).getString(key, def); }
+    @Override public void putPref(String key, String value) { file(key).edit().putString(key, value).apply(); }
+    @Override public void clearPrefs() {
+        prefs.edit().clear().apply();
+        queuePrefs.edit().clear().apply();
+    }
 
     /** One player for the life of the Activity; the view pauses it, onDestroy releases it. */
     @Override public Player player() { return player; }
