@@ -96,6 +96,7 @@ public class NavCrawl {
             }
         }).get();
 
+        if (View.crash != null) fail("timer", View.crash);     // a posted runnable threw: no button press saw it
         for (String f : fails) System.out.println("FAIL " + f);
         System.out.println(fails.isEmpty() ? "NavCrawl OK" : "NavCrawl: " + fails.size() + " problems");
         System.exit(fails.isEmpty() ? 0 : 1);

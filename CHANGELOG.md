@@ -86,6 +86,9 @@ The app still reports version 0.1.
   `-Shots` takes a trailing backslash too.
 - Starting `emulator.ps1` on a port that is already in use stops with one line that names the port, before anything
   is deleted. It used to empty the folders of the emulator that was running there, then end in a Java error.
+- When the app crashes in the emulator, the page says so with the cause and the line of code, until a button works
+  again. It used to say nothing, or that the server had stopped. A crash in one of the app's timers is shown too,
+  and now makes `crawl.ps1` fail. *The page's script is checked against a stand-in server, not yet in a browser.*
 - `crawl.ps1` compiles the desktop code and runs the crawler (NavCrawl), which now also plays chosen paths button
   by button and checks the result: the changes above, what the Controls page says, and that each setting left in
   Settings changes something, except Language, which has one choice.

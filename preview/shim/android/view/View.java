@@ -24,6 +24,9 @@ public class View {
         return t;
     });
 
+    /** The last exception of a posted runnable: nobody waits for those, so the emulator and the crawler look here. */
+    public static volatile Throwable crash;
+
     /** Set by invalidate(); the emulator clears it when it draws a frame. */
     public volatile boolean dirty = true;
     private final Map<Runnable, List<ScheduledFuture<?>>> pending = new HashMap<>();
@@ -40,7 +43,7 @@ public class View {
         List<ScheduledFuture<?>> l = pending.computeIfAbsent(r, k -> new ArrayList<>());
         l.removeIf(ScheduledFuture::isDone);
         // an exception in a scheduled task is otherwise swallowed by the executor: show it
-        l.add(UI.schedule(() -> { try { r.run(); } catch (Throwable t) { t.printStackTrace(); } }, ms, TimeUnit.MILLISECONDS));
+        l.add(UI.schedule(() -> { try { r.run(); } catch (Throwable t) { t.printStackTrace(); crash = t; } }, ms, TimeUnit.MILLISECONDS));
         return true;
     }
 

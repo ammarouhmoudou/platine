@@ -221,9 +221,21 @@ public class EmulatorMain {
                 h.handle(x);
             } catch (RuntimeException e) {
                 e.printStackTrace();
-                x.close();
+                try { send(x, 500, "text/plain; charset=utf-8", cause(e).getBytes(StandardCharsets.UTF_8)); }
+                catch (IOException | RuntimeException late) { x.close(); }     // the answer had already started
             }
         };
+    }
+
+    /** The exception at the bottom of e on one line, with the place in the app it came from: what the page shows. */
+    static String cause(Throwable e) {
+        while (e.getCause() != null && e.getCause() != e) e = e.getCause();
+        String s = e.toString().replaceAll("\\s+", " ");
+        if (s.length() > 200) s = s.substring(0, 200) + "\u2026";
+        for (StackTraceElement f : e.getStackTrace()) {
+            if (f.getClassName().startsWith("app.classic.")) return s + " at " + f.getFileName() + ":" + f.getLineNumber();
+        }
+        return s;
     }
 
     static String query(HttpExchange x, String key) {
@@ -269,6 +281,8 @@ public class EmulatorMain {
         boolean named = query(x, "have") != null;
         long have = number(x, "have", -1);
         String pg = pg(x);
+        Throwable timer = View.crash;                        // a timer of the app threw since the last picture: say it once
+        if (timer != null) { View.crash = null; throw new RuntimeException(timer); }
         Object[] r = ui(() -> {
             seen(pg, false);
             if (view.dirty) { view.dirty = false; frameNo++; }

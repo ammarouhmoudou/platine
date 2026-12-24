@@ -84,7 +84,21 @@ const me = Math.random().toString(36).slice(2, 12) || 'page';
 let have = -1;                                   // the picture on the canvas (the server's X-Frame); -1 = none
 
 // ---- input: sent in order, one request each; the reply already says what the sound has to do ----
-function send(k) { queue = queue.then(() => fetch('/key?k=' + k + '&pg=' + me)).then(r => command(r.headers.get('X-Audio'))).catch(() => {}); }
+function send(k) {
+  queue = queue.then(() => fetch('/key?k=' + k + '&pg=' + me)).then(async r => {
+    if (r.status === 500) { crashed(await r.text()); return; }
+    if (crash) { crash = ''; hint(''); }         // a button works again
+    command(r.headers.get('X-Audio'));
+  }).catch(() => {});
+}
+
+// The app threw (a 500 with the cause on one line): said until a button works again, in the box that narrow windows show too.
+let crash = '';
+function crashed(cause) {
+  crash = 'The app crashed: ' + cause;
+  statusEl.textContent = 'The stack trace is in the emulator\'s terminal';
+  hint(crash);
+}
 
 // centre: act on release; held for half a second = "hold" (same rule as MainActivity)
 let holdTimer = null, held = false;
@@ -195,7 +209,7 @@ let srv = null, st = null;                       // the server run, and the orde
 let newest = -1;                                 // highest r heard from this run, whoever has the sound
 let wantPlay = false, blocked = false, failed = false, pendingSeek = null, lastReport = '';
 
-function hint(s) { soundEl.textContent = s; soundEl.hidden = !s; }
+function hint(s) { s = crash || s; soundEl.textContent = s; soundEl.hidden = !s; }
 
 function start() {
   const p = audio.play(), g = st.g;
@@ -279,7 +293,7 @@ function report() {
           + '&play=' + (moving ? 1 : 0) + (audio.ended ? '&ended=1' : '') + (failed ? '&err=1' : '');
   if (!moving && u === lastReport) return;       // standing still: said once is enough
   lastReport = u;
-  fetch('/report?' + u).then(r => command(r.headers.get('X-Audio'))).catch(() => {});
+  fetch('/report?' + u).then(async r => r.status === 500 ? crashed(await r.text()) : command(r.headers.get('X-Audio'))).catch(() => {});
 }
 setInterval(report, 250);
 for (const ev of ['ended', 'playing', 'pause', 'waiting', 'seeked', 'durationchange']) audio.addEventListener(ev, () => report());
@@ -327,8 +341,13 @@ async function loop() {
     try {
       const sent = scale;
       const r = await fetch('/frame?scale=' + sent + '&pg=' + me + '&have=' + have + (force ? '&force=1' : ''));
+      if (r.status === 500) {                    // not every frame: a screen that cannot be drawn would fill the terminal
+        crashed(await r.text());
+        await sleep(1000);
+        continue;
+      }
       force = false;
-      statusEl.textContent = 'Connected to the emulator server';
+      if (!crash) statusEl.textContent = 'Connected to the emulator server';
       command(r.headers.get('X-Audio'));
       if (r.status === 200) {
         const theme = r.headers.get('X-Theme');
@@ -344,6 +363,7 @@ async function loop() {
       }
     } catch (err) {
       statusEl.textContent = 'Emulator server stopped. Run .\\emulator.ps1';
+      crash = ''; hint('');                      // went with the server
       force = true; have = -1;
       audio.pause(); st = null; srv = null; newest = -1; wantPlay = false;   // the player is off: when it is back, start from what it says
       await sleep(1000);
