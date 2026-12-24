@@ -35,11 +35,15 @@ import java.util.regex.Pattern;
  *   GET /key?k=...   up, down, select, hold, back, holdmenu, play, next, prev, pause, resume, reboot
  *   GET /audio/<n>   file number n of the scanned library (byte ranges, so the browser can seek)
  *   GET /report?...  the page's audio element: where it is, how long the song is, whether it ended
+ *   GET /video/<n>   movie number n, while it is the open one
+ *   GET /film?...    the page's video element, as /report
  * Settings are kept in prefs.properties under -Dclassic.home (.emulator), the stand-in for SharedPreferences.
  *
  * Sound: the page plays the real files in one audio element. The replies to /frame, /key and /report all carry
  * the current order in the X-Audio header (see command()); WebPlayer is the Player behind it. With the demo
  * library there is no player and songs run on the view's silent clock.
+ * Movies: the same, with a video element behind the canvas, the X-Video header (see film()) and WebVideo. While a movie
+ * shows, the picture of the screen is see-through where the movie is.
  *
  * Several pages can be open at once (two tabs): each says who it is (?pg=) and which picture it has, so every one
  * of them gets every picture, and only one of them, the owner, makes the sound (see seen()).
@@ -53,10 +57,13 @@ public class EmulatorMain {
     static final int OWNER_GONE_MS = 3000;           // a hidden tab still asks about once a second: well above that
     static Library library;                          // scanned once at start
     static WebPlayer player;                         // null with the demo library
+    static final WebVideo video = new WebVideo();
+    static File movies;                              // the folder with movies, null = none
 
     // read and written on the UI thread only
     static int brightness = 100, clicks, rev;
-    static String lastOrder = "";
+    static String lastOrder = "", lastFilm = "";
+    static int filmRev;
     static int frameNo;                              // number of the picture the screen shows now (X-Frame)
     static int oldPageHas = -1;                      // the picture last sent to a page that does not say which it has
     static String owner = "";                        // the page that plays the sound; "" = none, or a page without a name
@@ -91,6 +98,10 @@ public class EmulatorMain {
         System.out.println(library.demo ? "No MP3s in " + dir + ": demo library, no sound"
                 : library.albums.size() + " albums, " + library.allSongs().size() + " songs, "
                 + library.audiobooks.size() + " audiobooks from " + dir.getParentFile());
+        String films = System.getProperty("classic.movies");
+        movies = films != null ? new File(films) : new File(dir.getAbsoluteFile().getParentFile(), "Movies");
+        if (films == null && !movies.isDirectory()) movies = null;
+        System.out.println(movies == null ? "No movies: no folder Movies next to the music folder" : "Movies from " + movies);
         ui(() -> { boot(); return null; });
 
         // a song can stay half-sent for minutes while the browser has buffered enough: one thread per request
@@ -104,6 +115,8 @@ public class EmulatorMain {
         http.createContext("/key", local(EmulatorMain::key));
         http.createContext("/audio/", local(EmulatorMain::audio));
         http.createContext("/report", local(EmulatorMain::report));
+        http.createContext("/video/", local(EmulatorMain::video));
+        http.createContext("/film", local(EmulatorMain::film));
         http.start();
         System.out.println("Platine emulator on http://127.0.0.1:" + port + "/");
     }
@@ -133,9 +146,23 @@ public class EmulatorMain {
         public void putPref(String key, String value) { prefs.setProperty(key, value); savePrefs(); }
         public void clearPrefs() { prefs.clear(); savePrefs(); }
         public Player player() { return player; }
+        public VideoPlayer video() { return video; }
         public void setBrightness(int percent) { brightness = Math.max(0, Math.min(100, percent)); }
         public void setKeepScreenOn(boolean on) { }          // the page is always lit; the dim itself comes through setBrightness
         public void click() { clicks++; }
+        public File[] movieFolders() {
+            if (movies == null) return new File[0];
+            return movies.isDirectory() ? new File[]{ movies } : null;       // null: it was on a drive that is gone
+        }
+        public void background(Runnable work, Runnable then) {
+            ClassicView v = view;                            // Restart replaces it: the answer still goes to the old one
+            Thread t = new Thread(() -> {
+                try { work.run(); } catch (Throwable e) { e.printStackTrace(); View.crash = e; return; }
+                v.post(then);
+            }, "background");
+            t.setDaemon(true);
+            t.start();
+        }
     };
 
     /**
@@ -152,6 +179,21 @@ public class EmulatorMain {
         String order = (player != null ? player.command() : WebPlayer.NONE) + "&b=" + brightness + "&c=" + clicks + "&o=" + owner;
         if (!order.equals(lastOrder)) { lastOrder = order; rev++; }
         return "i=" + ID + "&r=" + rev + "&" + order + "&t=" + (player != null ? player.positionMs() : 0);
+    }
+
+    /** The same for the page's video element, in the X-Video header: i, r, o and t as above, the rest from WebVideo. */
+    static String film() {
+        String order = video.command() + "&o=" + owner;
+        if (!order.equals(lastFilm)) { lastFilm = order; filmRev++; }
+        return "i=" + ID + "&r=" + filmRev + "&" + order + "&t=" + video.positionMs();
+    }
+
+    /** Both orders, for tell(). UI thread only. */
+    static String[] orders() { return new String[]{ command(), film() }; }
+
+    static void tell(HttpExchange x, String[] orders) {
+        x.getResponseHeaders().set("X-Audio", orders[0]);
+        x.getResponseHeaders().set("X-Video", orders[1]);
     }
 
     /**
@@ -292,18 +334,13 @@ public class EmulatorMain {
                 Shot last = shot;
                 if (last != null && last.no == frameNo && last.scale == want) pic = last.png;
                 else {
-                    view.onSizeChanged(W * want, H * want, 0, 0);    // only the drawing scale: pages can differ
-                    BufferedImage img = new BufferedImage(W * want, H * want, BufferedImage.TYPE_INT_RGB);
-                    Graphics2D g = img.createGraphics();
-                    view.onDraw(new Canvas(g, img.getWidth(), img.getHeight()));
-                    g.dispose();
-                    pic = img;
+                    pic = picture(view, want);
                 }
             }
-            return new Object[]{ pic, view.th().name, command(), frameNo };
+            return new Object[]{ pic, view.th().name, orders(), frameNo };
         });
         x.getResponseHeaders().set("X-Theme", (String) r[1]);
-        x.getResponseHeaders().set("X-Audio", (String) r[2]);
+        tell(x, (String[]) r[2]);
         x.getResponseHeaders().set("X-Frame", String.valueOf(r[3]));
         if (r[0] == null) { send(x, 204, null, null); return; }
         byte[] png;
@@ -317,10 +354,23 @@ public class EmulatorMain {
         send(x, 200, "image/png", png);
     }
 
+    /**
+     * The screen, see-through where a movie shows. Any screen that may have such a hole gets an image that can hold one:
+     * view.hole() still says no before the first picture after a slide, because it is onDraw() that ends the slide.
+     */
+    static BufferedImage picture(ClassicView view, int scale) {
+        view.onSizeChanged(W * scale, H * scale, 0, 0);      // only the drawing scale: pages can differ
+        BufferedImage img = new BufferedImage(W * scale, H * scale, view.top().seeThrough() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        view.onDraw(new Canvas(g, img.getWidth(), img.getHeight()));
+        g.dispose();
+        return img;
+    }
+
     static void key(HttpExchange x) throws IOException {
         String k = String.valueOf(query(x, "k"));
         String pg = pg(x);
-        String order = ui(() -> {
+        String[] order = ui(() -> {
             seen(pg, true);                                  // the page being used is the one that sounds
             switch (k) {
                 case "up": view.wheel(-1); break;
@@ -333,14 +383,14 @@ public class EmulatorMain {
                 case "next": view.next(); break;
                 case "prev": view.previous(); break;
                 // the keyboard's media keys say which way they want it
-                case "pause": if (view.playback().playing()) view.playPause(); break;
-                case "resume": if (!view.playback().playing()) view.playPause(); break;
+                case "pause": if (view.sounding()) view.playPause(); break;
+                case "resume": if (!view.sounding()) view.playPause(); break;
                 case "reboot": boot(); break;
                 default: break;
             }
-            return command();
+            return orders();
         });
-        x.getResponseHeaders().set("X-Audio", order);      // so the page acts on it without waiting for a frame
+        tell(x, order);                                    // so the page acts on it without waiting for a frame
         send(x, 204, null, null);
     }
 
@@ -357,14 +407,33 @@ public class EmulatorMain {
         int dur = (int) Math.max(0, Math.min(Integer.MAX_VALUE, number(x, "dur", 0)));
         boolean moving = number(x, "play", 0) == 1, ended = number(x, "ended", 0) == 1, failed = number(x, "err", 0) == 1;
         String pg = pg(x);
-        String order = ui(() -> {
+        String[] order = ui(() -> {
             seen(pg, false);
             // i: a page that was open before this run restarted still talks about the old run's songs
             if (player != null && id == ID && pg.equals(owner)
                     && player.report(g, sg, pos, dur, moving, ended, failed)) view.playbackChanged();
-            return command();
+            return orders();
         });
-        x.getResponseHeaders().set("X-Audio", order);      // a song that just ended: the next one is already in it
+        tell(x, order);                                    // a song that just ended: the next one is already in it
+        send(x, 204, null, null);
+    }
+
+    /** What the page's video element is doing: as /report, and w, h = the size of the movie, a = its audio track, pic = 1 once it shows. */
+    static void film(HttpExchange x) throws IOException {
+        long id = number(x, "i", -1);
+        int g = (int) number(x, "g", -1), sg = (int) number(x, "sg", -1), w = (int) number(x, "w", 0), h = (int) number(x, "h", 0);
+        int a = (int) number(x, "a", 0);
+        int pos = (int) Math.max(0, Math.min(Integer.MAX_VALUE, number(x, "pos", 0)));
+        int dur = (int) Math.max(0, Math.min(Integer.MAX_VALUE, number(x, "dur", 0)));
+        boolean pic = number(x, "pic", 0) == 1, moving = number(x, "play", 0) == 1;
+        boolean ended = number(x, "ended", 0) == 1, failed = number(x, "err", 0) == 1;
+        String pg = pg(x);
+        String[] order = ui(() -> {
+            seen(pg, false);
+            if (id == ID && pg.equals(owner)) video.report(g, sg, pos, dur, w, h, a, pic, moving, ended, failed);
+            return orders();
+        });
+        tell(x, order);
         send(x, 204, null, null);
     }
 
@@ -395,6 +464,11 @@ public class EmulatorMain {
         return new long[]{ first, last };
     }
 
+    private static String videoType(String name) {
+        String n = name.toLowerCase();
+        return n.endsWith(".mkv") ? "video/x-matroska" : n.endsWith(".webm") ? "video/webm" : n.endsWith(".3gp") ? "video/3gpp" : "video/mp4";
+    }
+
     private static String audioType(String name) {
         String n = name.toLowerCase();
         return n.endsWith(".m4a") || n.endsWith(".m4b") ? "audio/mp4" : n.endsWith(".ogg") ? "audio/ogg"
@@ -403,10 +477,22 @@ public class EmulatorMain {
 
     /** /audio/<n>: the number is looked up in the scanned library; no path ever comes from the request. */
     static void audio(HttpExchange x) throws IOException {
-        boolean head = x.getRequestMethod().equals("HEAD");
-        if (!head && !x.getRequestMethod().equals("GET")) { send(x, 405, null, null); return; }
         String tail = x.getRequestURI().getPath().substring("/audio/".length());
         File f = player != null && tail.matches("\\d{1,7}") ? player.file(Integer.parseInt(tail)) : null;
+        serve(x, f, f == null ? null : audioType(f.getName()));
+    }
+
+    /** /video/<n>: the open movie, and nothing else (see WebVideo.file). */
+    static void video(HttpExchange x) throws IOException {
+        String tail = x.getRequestURI().getPath().substring("/video/".length());
+        File f = tail.matches("\\d{1,7}") ? video.file(Integer.parseInt(tail)) : null;
+        serve(x, f, f == null ? null : videoType(f.getName()));
+    }
+
+    /** Sends a file, or the piece of it that was asked for. null = there is none. */
+    static void serve(HttpExchange x, File f, String type) throws IOException {
+        boolean head = x.getRequestMethod().equals("HEAD");
+        if (!head && !x.getRequestMethod().equals("GET")) { send(x, 405, null, null); return; }
         if (f == null || !f.isFile()) { send(x, 404, null, null); return; }
         try (RandomAccessFile in = new RandomAccessFile(f, "r")) {
             long len = in.length();
@@ -419,7 +505,7 @@ public class EmulatorMain {
             }
             long first = r == null ? 0 : r[0], count = r == null ? len : r[1] - r[0] + 1;
             x.getResponseHeaders().set("Cache-Control", "no-store");     // the same number is another file after a rescan
-            x.getResponseHeaders().set("Content-Type", audioType(f.getName()));
+            x.getResponseHeaders().set("Content-Type", type);
             if (r != null) x.getResponseHeaders().set("Content-Range", "bytes " + r[0] + "-" + r[1] + "/" + len);
             if (head || count == 0) {
                 x.getResponseHeaders().set("Content-Length", String.valueOf(count));
@@ -437,7 +523,7 @@ public class EmulatorMain {
                     count -= n;
                 }
             } catch (IOException gone) {
-                // the browser drops the connection whenever it seeks or changes song: not an error
+                // the browser drops the connection whenever it seeks or changes file: not an error
             }
         } finally {
             x.close();

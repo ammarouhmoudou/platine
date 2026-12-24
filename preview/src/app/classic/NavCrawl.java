@@ -6,6 +6,7 @@ import android.view.View;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -21,7 +22,7 @@ import java.util.concurrent.Callable;
  * screen it cannot leave. The tree of screens is printed once.
  *
  * After the walk come the checks: short paths played button by button where the walk cannot tell right from wrong
- * (see checks()).
+ * (see checks()). Those of Videos are in MovieChecks, FilmChecks, SubtitleChecks and ChoiceChecks; they list small files written to a temporary folder.
  *
  *   java -cp <classes> app.classic.NavCrawl [music folder] [--shots <folder>]
  *
@@ -83,6 +84,8 @@ public class NavCrawl {
                                 + " rows, " + (fails.size() - before) + " problems");
                     }
                 }
+                try { MovieChecks.files(); } catch (Exception e) { fail("movie files", e); }
+                System.out.println("movie files: " + checked + " checked, " + fails.size() + " problems so far");
                 for (Theme t : Theme.ALL) {
                     int before = fails.size();
                     shooting = shots != null;
@@ -92,6 +95,7 @@ public class NavCrawl {
                     if (shooting) sheets(t.name.toLowerCase() + "-checks");
                     System.out.println("checks, " + t.name + ": " + checked + " checked, " + (fails.size() - before) + " problems");
                 }
+                MovieChecks.clean();
                 return null;
             }
         }).get();
@@ -112,7 +116,36 @@ public class NavCrawl {
         try { v.release(); } catch (RuntimeException e) { fail(path + " (release)", e); }
     }
 
-    static void draw() { v.onDraw(canvas); }
+    static void draw() {
+        if (v.top().seeThrough()) testPicture();
+        v.onDraw(canvas);
+    }
+
+    static BufferedImage behind;                         // what the movie shows, cut to its shape; null = the test picture
+
+    /** Stands in for the movie behind the view: greys with a border and a cross, and stripes where no movie should be. */
+    private static void testPicture() {
+        Graphics2D g = img.createGraphics();
+        int W = img.getWidth(), H = img.getHeight();
+        for (int x = 0; x < W; x += 8) { g.setColor(new java.awt.Color(x % 16 == 0 ? 0xE0E0E0 : 0x404040)); g.fillRect(x, 0, 8, H); }
+        int[] p = v.film().frame();
+        int w = p[2] - p[0], h = p[3] - p[1];
+        if (behind != null) {
+            g.drawImage(behind, p[0], p[1], p[2], p[3], 0, 0, w, h, null);
+            g.dispose();
+            return;
+        }
+        for (int i = 0; i < 8; i++) {
+            int grey = 40 + i * 25;
+            g.setColor(new java.awt.Color(grey, grey, grey));
+            g.fillRect(p[0] + w * i / 8, p[1], w - w * i / 8, h);
+        }
+        g.setColor(java.awt.Color.WHITE);
+        g.drawRect(p[0], p[1], w - 1, h - 1);
+        g.drawLine(p[0], p[1], p[2] - 1, p[3] - 1);
+        g.drawLine(p[0], p[3] - 1, p[2] - 1, p[1]);
+        g.dispose();
+    }
 
     /** Keeps a picture of the screen at rest: the slide ended, no toast. */
     static void shot(String label) {
@@ -299,6 +332,7 @@ public class NavCrawl {
         unplayable(t);
         timers(t);
         sources();
+        MovieChecks.screens(t);
         try { longLists(t); longTracks(t); accents(t); marquee(t); controls(t); toastPlace(t); searchHold(t); } finally { ClassicView.runClockForPreview(); }
     }
 
@@ -306,8 +340,17 @@ public class NavCrawl {
     static final class PlayerHost implements Host {
         final java.util.Map<String, String> prefs = new java.util.HashMap<String, String>();
         final WebPlayer player;
+        final FakeVideo video = new FakeVideo(prefs);
+        private final Player heard;                      // `player`, but rest() is written down among the orders to the movie player
+        File[] movies = {};
         int writes, queueWrites;                         // of the saved session: its place, its queue
-        PlayerHost(Library l) { player = new WebPlayer(l); }
+        PlayerHost(Library l) {
+            player = new WebPlayer(l);
+            heard = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{ Player.class }, (p, m, a) -> {
+                if (m.getName().equals("rest")) video.orders.add("rest");
+                return m.invoke(player, a);
+            });
+        }
         public String getPref(String key, String def) { String s = prefs.get(key); return s == null ? def : s; }
         public void putPref(String key, String value) {
             prefs.put(key, value);
@@ -315,10 +358,13 @@ public class NavCrawl {
             if (key.equals(Session.QUEUE)) queueWrites++;
         }
         public void clearPrefs() { prefs.clear(); }
-        public Player player() { return player; }
+        public Player player() { return heard; }
+        public VideoPlayer video() { return video; }
         public void setBrightness(int percent) { }
         public void setKeepScreenOn(boolean on) { }
         public void click() { }
+        public File[] movieFolders() { return movies; }
+        public void background(Runnable work, Runnable then) { work.run(); then.run(); }
 
         /** What the page reports about the song and seek it was last given: this file does not play. */
         void refuse() { say(0, false, false, true); }
@@ -1208,6 +1254,25 @@ public class NavCrawl {
         v.holdMenu();
     }
 
+    /** Every text the screen shows now, one after the other. Spaced text (titles, small labels) comes letter by letter. */
+    static String said() {
+        final StringBuilder b = new StringBuilder();
+        Graphics2D g = img.createGraphics();
+        v.onDraw(new Canvas(g, img.getWidth(), img.getHeight()) {
+            public void drawText(String s, float x, float y, android.graphics.Paint p) {
+                b.append(s.length() > 1 ? "|" + s + "|" : s);
+                super.drawText(s, x, y, p);
+            }
+        });
+        g.dispose();
+        return b.toString();
+    }
+
+    static void says(String text, String what) {
+        String got = said();
+        check(got.contains(text), what + (got.contains(text) ? "" : " (no \"" + text + "\" in " + got + ")"));
+    }
+
     /** Draws, and returns every pixel of the screen. */
     static int[] pixels() {
         draw();
@@ -1358,9 +1423,26 @@ public class NavCrawl {
         public void putPref(String key, String value) { prefs.put(key, value); }
         public void clearPrefs() { prefs.clear(); }
         public Player player() { return null; }
+        final FakeVideo video = new FakeVideo(prefs);
+        public VideoPlayer video() { return video; }
         public void setBrightness(int percent) { brightness = percent; }
         public void setKeepScreenOn(boolean on) { keepOn = on; }
         public void click() { clicks++; }
+
+        // Reading runs straight away, unless it is held back: then answer() lets one piece of it happen at a time.
+        File[] movies = {};                              // null = the storage is not ready
+        boolean holding;
+        final List<Runnable[]> held = new ArrayList<Runnable[]>();
+        int looks;                                       // for movies
+        public File[] movieFolders() { looks++; return movies; }
+        public void background(Runnable work, Runnable then) {
+            if (holding) held.add(new Runnable[]{ work, then }); else { work.run(); then.run(); }
+        }
+        void answer() {
+            Runnable[] next = held.remove(0);
+            next[0].run();
+            next[1].run();
+        }
     }
 
     static boolean hasRow(String label) {

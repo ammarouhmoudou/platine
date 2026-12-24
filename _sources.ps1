@@ -97,15 +97,15 @@ function Get-FullFolder([string] $path) {
     $full
 }
 
-# -Music as typed: stops the script when it is not a folder, instead of quietly showing the demo library.
-function Get-MusicFolder([string] $typed) {
+# -Music (or -Movies) as typed: stops the script when it is not a folder, instead of quietly showing the demo library.
+function Get-MusicFolder([string] $typed, [string] $kind = "Music") {
     $full = Get-FullFolder $typed
-    if (-not (Test-Path -LiteralPath $full -PathType Container)) { throw "Music folder not found: $full" }
+    if (-not (Test-Path -LiteralPath $full -PathType Container)) { throw "$kind folder not found: $full" }
     $full
 }
 
 $jdk        = Find-Jdk
-$deviceOnly = @("MainActivity.java", "MediaLibrary.java", "AndroidPlayer.java", "MediaButtons.java")
+$deviceOnly = @("MainActivity.java", "MediaLibrary.java", "AndroidPlayer.java", "AndroidVideo.java", "MediaButtons.java")
 
 $appSources     = @(Get-ChildItem (Join-Path $root "src") -Recurse -Filter *.java | Select-Object -ExpandProperty FullName)
 $desktopSources = @(Get-ChildItem (Join-Path $root "preview") -Recurse -Filter *.java | Select-Object -ExpandProperty FullName) +

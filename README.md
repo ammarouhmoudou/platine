@@ -9,7 +9,7 @@
 
 <img alt="version 0.1" src="https://img.shields.io/badge/version-0.1-0d0d0d?style=flat-square&labelColor=f2efe8">
 <img alt="Android 4.2, API 17" src="https://img.shields.io/badge/android-4.2%20%C2%B7%20API%2017-0d0d0d?style=flat-square&labelColor=f2efe8">
-<img alt="APK about 90 KB" src="https://img.shields.io/badge/apk-~90%20KB-0d0d0d?style=flat-square&labelColor=f2efe8">
+<img alt="APK about 130 KB" src="https://img.shields.io/badge/apk-~130%20KB-0d0d0d?style=flat-square&labelColor=f2efe8">
 <img alt="no Gradle, no frameworks" src="https://img.shields.io/badge/build-no%20Gradle-0d0d0d?style=flat-square&labelColor=f2efe8">
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0d0d0d?style=flat-square&labelColor=f2efe8"></a>
 
@@ -51,6 +51,11 @@ No frameworks, no Android widgets: every screen is drawn by hand on one canvas, 
   with the letter you are at shown large over the A-Z lists; a slow turn is always one row per click.
   A title too long for its row slides past while the row is selected, three times round, then rests.
 - **Shuffle Songs**, shuffle by songs or albums, repeat one / all, volume limit.
+- **Videos**: lists the movies in the player's `Movies` folder, and says which ones it cannot play and why (H.265, too
+  large, a copy that was cut short...). The others play full screen from where you left them: wheel = volume, centre then
+  wheel = scrub, next / previous = 30 seconds forward, 10 back. Hold the centre to choose the audio track and the
+  subtitles (`.srt` files next to the movie: `Movie.srt`, `Movie.eng.srt`); the choice counts for the next movies too.
+  A movie that does not open or stops moving is closed, with the reason. Not run on a Y1 yet.
 - **Radio**: tuner and a station list where you hide the stations you don't want (example data: see Status).
 - **Extras**: stopwatch, screen lock, and *Orbit*, a small original game played with the wheel.
 - **Settings**: Noir / Blanc, show or hide main-menu and music-menu rows, backlight, brightness, clicker, reset,
@@ -85,7 +90,9 @@ Developed with JDK 17, other versions are untested.
 A browser page shows the player with a click wheel you can drag (or use the mouse wheel / arrow keys,
 Enter = centre, Esc = Menu, hold Esc = main menu, Space = play). Songs play for real: it reads the MP3s in
 `%USERPROFILE%\Music\Y1-backup\Music` (or the folder in `CLASSIC_MUSIC`, or `.\emulator.ps1 -Music <folder>`).
-With no MP3s it shows the demo library, which is silent.
+With no MP3s it shows the demo library, which is silent. Movies come from the folder `Movies` next to the music
+folder, or from `.\emulator.ps1 -Movies <folder>`, and play in the page as far as the browser can decode them,
+which says nothing about the Y1.
 
 ```powershell
 .\preview.ps1       # renders every screen in both looks to design\preview\
@@ -155,6 +162,10 @@ Neither command has been tried on a Y1 yet, like the rest of this section.
   drawing kit); each screen is a small class (`Screen`, `ListScreen`, `MenuScreen`...), wired together in `Menus.java`.
   `Theme.java` holds the two looks. `Playback` is the queue, behind a `Player` interface:
   `AndroidPlayer` (MediaPlayer) on the device, the browser's audio element in the emulator.
+  `MovieFile` reads the header of a movie and judges it, before any of Android's own readers is asked to.
+  `MoviePlayback` is the movie that is open, behind a `VideoPlayer` interface: `AndroidVideo` (a MediaPlayer on a thread of
+  its own, with its picture on a surface behind the interface) on the device, the browser's video element in the emulator.
+  `Subtitles` reads the `.srt` files, and the launcher draws them itself, each line on a black plate.
 - Built for the Y1's TN panel: flat colours only, no gradients, no blur, no thin grey-on-grey.
 - Android 4.2 / API 17 only. The compiler targets a newer SDK, so the dex was checked against the API level of every
   framework call it makes.
@@ -164,22 +175,27 @@ Neither command has been tried on a Y1 yet, like the rest of this section.
   a fast turn crosses a long list or a ten-hour track, a long title slides and then stops asking for redraws,
   a restart brings back the queue, the song and the place, paused, also from damaged saved data,
   each button does what the Controls page says, each setting changes something except Language, which has one choice,
-  "Reading your music…" shows only while the music is read).
+  "Reading your music…" shows only while the music is read, each kind of movie that cannot be played says why,
+  20,000 movie headers with a wrong byte and 20,000 subtitle texts with wrong letters all get an answer, a stand-in for
+  the movie player that never opens, freezes or dies always ends on a screen that says so, and another audio track closes the movie once and
+  opens it once, at the same place).
   `.\crawl.ps1` runs it.
 
 ## Status
 
 Verified on a PC:
-- the emulator: real playback, every menu row, both looks, Menu short and held from the keyboard and the wheel;
-- the APK builds (about 90 KB).
+- the emulator: real playback of music and of converted movies, subtitles, every menu row, both looks, Menu short and held
+  from the keyboard and the wheel;
+- the APK builds (about 130 KB).
 
-**Not verified on a real Y1 yet**: playback through Android's MediaPlayer, the music index and covers, how long
+**Not verified on a real Y1 yet**: playback of music and movies through Android's MediaPlayer, the music index and covers, how long
 "Reading your music…" stays up while that index is read, the centre-button and Menu long presses, media buttons with
-the screen off, picking up the last song after a restart, how fast the real wheel has to turn before long lists and
-the scrub speed up, how smoothly a long title slides, how the TN screen renders the two looks, and how the player
-draws the app icon (the mark, built from flat shapes in `res/drawable/ic_launcher.xml`).
+the screen off, picking up the last song after a restart, finding the movie folders, changing the audio track of a movie,
+how fast the real wheel has to turn before long lists and the scrub speed up, how smoothly a long title slides, how the TN
+screen renders the two looks, and how the player draws the app icon (the mark, built from flat shapes in `res/drawable/ic_launcher.xml`).
 
-Not built: video, photos, podcasts, notes (they show a polite, slightly judgemental empty screen).
+Not built: video playlists, photos, podcasts and notes, which show a polite, slightly judgemental empty screen. Subtitles
+stored inside a movie file are not shown.
 The radio uses example stations: driving the Y1's FM chip from an app is not done.
 
 ## History

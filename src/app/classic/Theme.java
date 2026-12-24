@@ -37,6 +37,9 @@ final class Theme {
     int selFill() { return fg; }
     int selText() { return bg; }
 
+    // ---- around a movie, the same in both looks: a white edge would outshine the picture ----
+    static final int FILM_BG = 0xFF000000, FILM_FG = 0xFFFFFFFF;
+
     // ---- layout (shared) ----
     static final float TITLE_H = 34;       // title bar
     static final float ROW_H = 40;         // list row

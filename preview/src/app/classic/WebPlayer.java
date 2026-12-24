@@ -91,6 +91,8 @@ final class WebPlayer implements Player {
         playing = false;
     }
 
+    public void rest() { pause(); }              // a paused audio element is in nobody's way
+
     public void seekTo(int ms) {
         if (song < 0) return;
         seekGen++;

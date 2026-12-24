@@ -39,7 +39,7 @@ public class ClassicView extends View {
             {"clicker", "on"}, {"brightness", "100"}, {"backlight", "always"}, {"eq", "Off"},
             {"soundcheck", "off"}, {"mainmenu.hidden", ""}, {"musicmenu.hidden", ""}, {"radio.tuned", "1051"},
             {"radio.hidden", "982,1035,1039"},       // demo: three stations already hidden
-            {"otg", ""} };
+            {"otg", ""}, {MoviePlayback.AUDIO, ""}, {MoviePlayback.SUBS, MoviePlayback.OFF} };
 
     private float s = 1f;
     private Theme th = Theme.DEFAULT;
@@ -69,6 +69,9 @@ public class ClassicView extends View {
     private Library lib = Library.demo();
     private final Radio radio;
     private final Playback playback;
+    private final Movies movies;
+    private final MoviePlayback film;
+    private Library waiting;                         // new music that came during a movie, see setLibrary()
     int flow = -1;                                   // album last centred in Album Flow; -1 = not browsed yet
     boolean emptyLibrary;                            // demo: a player with no music on it
     private boolean reading;                         // the host is reading the music for the first time, see startReading()
@@ -79,6 +82,8 @@ public class ClassicView extends View {
         setFocusableInTouchMode(true);
         radio = new Radio(this);
         playback = new Playback(this);
+        movies = new Movies(this);
+        film = new MoviePlayback(this);
         start();
     }
 
@@ -88,8 +93,8 @@ public class ClassicView extends View {
         stack.clear();
         leaving = null;
         th = Theme.byName(pref("theme"));
-        setBackgroundColor(th.bg);
         radio.load();
+        film.load();
         stack.push(Menus.main(this));
         stack.push(new BootScreen(this));
         postDelayed(endBoot, BOOT_MS);
@@ -106,12 +111,19 @@ public class ClassicView extends View {
 
     Host host() { return host; }
     Player hostPlayer() { return host == null ? null : host.player(); }
+    VideoPlayer hostVideo() { return host == null ? null : host.video(); }
 
     void setBattery(float level) { battery = Math.max(0f, Math.min(1f, level)); invalidate(); }
 
+    /**
+     * New lists send the player back to the main menu, which would cut a movie off. So music that arrives during one
+     * waits until the main menu is on top again: nothing that shows the old lists can be opened before that.
+     */
     void setLibrary(Library l) {
+        if (film.isOpen() || waiting != null) { waiting = l; return; }
         reading = false;
         swapLibrary(l);
+        movies.refresh();                            // new music often comes with new movies, in the same copy
     }
 
     /**
@@ -125,7 +137,19 @@ public class ClassicView extends View {
     }
 
     /** The read is over and found nothing to show: the demo library, as on a player that never had music. */
-    void doneReading() { if (reading) setLibrary(Library.demo()); }
+    void doneReading() { if (reading && waiting == null) setLibrary(Library.demo()); }
+
+    /** The main menu is on top again: shows the music that came during a movie, with the same row selected. */
+    private void takeWaiting() {
+        if (waiting == null || stack.size() > 1) return;
+        Library l = waiting;
+        int row = ((ListScreen) stack.peek()).sel;
+        waiting = null;
+        setLibrary(l);
+        ListScreen menu = (ListScreen) stack.peek();
+        menu.sel = row;
+        menu.scroll();
+    }
 
     boolean reading() { return reading; }
 
@@ -148,12 +172,14 @@ public class ClassicView extends View {
 
     /** Stops timers and pauses audio. The emulator calls it before it builds a fresh view ("reboot"). */
     void release() {
+        film.close();                                // first: it may still ask for a redraw or a timer
         removeCallbacks(ticker);
         removeCallbacks(endBoot);
         removeCallbacks(clearToast);
         removeCallbacks(dim);
         tickEvery = 0;
         playback.release();
+        movies.release();
     }
 
     // ---- what the screens work with ----
@@ -162,6 +188,8 @@ public class ClassicView extends View {
     Library lib() { return lib; }
     Playback playback() { return playback; }
     Radio radio() { return radio; }
+    Movies movies() { return movies; }
+    MoviePlayback film() { return film; }
     Screen top() { return stack.peek(); }
     int depth() { return stack.size(); }
 
@@ -195,7 +223,6 @@ public class ClassicView extends View {
         storePref(key, value);
         if (key.equals("theme")) {
             th = Theme.byName(pref("theme"));
-            setBackgroundColor(th.bg);
         } else if (key.equals("brightness") || key.equals("backlight")) {
             applyHost();
         } else if (key.equals("volume") || key.equals("volumeLimit")) {
@@ -211,13 +238,13 @@ public class ClassicView extends View {
         if (host != null) host.putPref(key, value); else memory.put(key, value);
     }
 
-    /** Reset Settings: everything back to DEFAULTS. What was playing is not a setting: it is saved again as it was. */
+    /** Reset Settings: everything back to DEFAULTS. What was playing, and where movies were left, is no setting: it is saved again. */
     void clearPrefs() {
         String queue = pref(Session.QUEUE), at = pref(Session.AT);
         if (host != null) host.clearPrefs(); else memory.clear();
         if (at.length() > 0) { storePref(Session.QUEUE, queue); storePref(Session.AT, at); }
+        film.saveAgain();
         th = Theme.byName(pref("theme"));
-        setBackgroundColor(th.bg);
         radio.load();
         applyHost();
         playback.applyVolume();
@@ -229,17 +256,20 @@ public class ClassicView extends View {
     void setTheme(Theme t, boolean save) {
         if (save) { setPref("theme", t.name); return; }
         th = t;
-        setBackgroundColor(t.bg);
         invalidate();
     }
 
     private int brightness() { return Math.max(10, Math.min(100, intPref("brightness", 100))); }
 
+    private boolean watched;                         // a movie was playing when the host was last told about the screen
+
+    /** A movie that plays keeps the screen on and bright, whatever Backlight says. */
     private void applyHost() {
+        watched = film.playing();
         if (host == null) return;
         dimmed = false;
         host.setBrightness(brightness());
-        host.setKeepScreenOn("always".equals(pref("backlight")));
+        host.setKeepScreenOn(watched || "always".equals(pref("backlight")));
         woke();
     }
 
@@ -257,7 +287,7 @@ public class ClassicView extends View {
         if (dimmed) { dimmed = false; host.setBrightness(brightness()); }
         removeCallbacks(dim);
         int after = intPref("backlight", 0);         // "always" is not a number: never dims
-        if (after > 0) postDelayed(dim, after * 1000L);
+        if (after > 0 && !film.playing()) postDelayed(dim, after * 1000L);
     }
 
     @Override
@@ -297,6 +327,7 @@ public class ClassicView extends View {
     /** The screen went off: no redraw timer, no dimming. Music, and the timers that drive it, go on. */
     void paused() {
         asleep = true;
+        film.park();                                 // no picture to look at: the decoder rests, the place is kept
         removeCallbacks(ticker);
         tickEvery = 0;
         removeCallbacks(dim);
@@ -307,8 +338,11 @@ public class ClassicView extends View {
     void resumed() {
         asleep = false;
         applyHost();
+        if (stack.peek() instanceof MoviesScreen) movies.refresh();      // the cable may have come and gone meanwhile
         changed();
     }
+
+    boolean asleep() { return asleep; }
 
     private void arm() {
         if (asleep) return;
@@ -331,6 +365,22 @@ public class ClassicView extends View {
         changed();
     }
 
+    /** The same for a movie: opened, played, paused, moved, gone. */
+    void filmChanged() {
+        if (film.playing() != watched) applyHost();
+        changed();
+    }
+
+    /** What plays, or would: the movie when one is open, else the music. */
+    boolean sounding() { return film.isOpen() ? film.playing() : playback.playing(); }
+
+    /** The list of movies, or what is known about them, is another one now. */
+    void moviesChanged() {
+        Screen top = stack.peek();
+        if (top instanceof MoviesScreen) ((MoviesScreen) top).fill();
+        if (top instanceof MoviesScreen || stack.size() == 1) changed();     // the main menu counts them in its pane
+    }
+
     // ---- stack ----
 
     /** Slides to a new screen. */
@@ -350,6 +400,7 @@ public class ClassicView extends View {
         gone.onHide();
         stack.peek().onShow();
         changed();
+        takeWaiting();
     }
 
     /** Swaps the top screen for another one (a scan that ends on its result list): Menu then skips the old one. */
@@ -365,12 +416,14 @@ public class ClassicView extends View {
 
     /** Straight back to the main menu, no animation. */
     void home() {
+        film.close();                                // also when another screen stands over it
         if (stack.size() <= 1) return;
         stack.peek().onHide();
         while (stack.size() > 1) stack.pop();
         leaving = null;
         stack.peek().onShow();
         changed();
+        takeWaiting();
     }
 
     /**
@@ -455,11 +508,12 @@ public class ClassicView extends View {
         home();
     }
 
-    // Transport buttons work on every screen; a screen that wants one for itself returns true.
+    // Transport buttons work on every screen; a screen that wants one for itself returns true. The music never answers
+    // them while a movie is open.
     void playPause() {
         if (!locked()) woke();
         Screen cur = stack.peek();
-        if (cur.playPause()) { changed(); return; }
+        if (cur.playPause() || film.isOpen()) { changed(); return; }
         if (playback.hasSong()) {
             playback.toggle();
         } else if (!(cur instanceof BootScreen) && !lib.allSongs().isEmpty()) {
@@ -472,38 +526,44 @@ public class ClassicView extends View {
 
     void next() {
         if (!locked()) woke();
-        if (!stack.peek().next()) playback.next();
+        if (!stack.peek().next() && !film.isOpen()) playback.next();
         changed();
     }
 
     void previous() {
         if (!locked()) woke();
-        if (!stack.peek().previous()) playback.previous();
+        if (!stack.peek().previous() && !film.isOpen()) playback.previous();
         changed();
+    }
+
+    /** The Stop key of a remote: pauses what plays, and never starts anything. */
+    void stop() {
+        if (film.isOpen()) { if (film.playing()) playPause(); }
+        else if (playback.playing()) playback.toggle();
     }
 
     // ---- drawing ----
 
+    /** A movie shows through this view right now. Only at rest: a picture behind the view cannot slide along with it. */
+    boolean hole() { return leaving == null && stack.peek().seeThrough(); }
+
     @Override
     protected void onDraw(Canvas c) {
-        c.drawColor(th.bg);
+        float t = (now() - slideStart) / (float) SLIDE_MS;
+        if (t >= 1f || t < 0f) leaving = null;
+        if (!hole()) c.drawColor(th.bg);             // every pixel: the view has no background, which would hide a movie
         c.save();
         c.scale(s, s);
         Screen cur = stack.peek();
-        boolean sliding = false;
-        if (leaving != null) {
-            float t = (now() - slideStart) / (float) SLIDE_MS;
-            if (t >= 1f || t < 0f) {
-                leaving = null;
-            } else {
-                t = 1f - (1f - t) * (1f - t);                       // ease out
-                float off = slideDir * (1f - t) * REF_W;
-                body(c, leaving, off - slideDir * REF_W);
-                body(c, cur, off);
-                sliding = true;
-            }
+        boolean sliding = leaving != null;
+        if (sliding) {
+            t = 1f - (1f - t) * (1f - t);                           // ease out
+            float off = slideDir * (1f - t) * REF_W;
+            body(c, leaving, off - slideDir * REF_W);
+            body(c, cur, off);
+        } else {
+            body(c, cur, 0);
         }
-        if (!sliding) body(c, cur, 0);
         if (cur.titleBar()) titleBar(c, cur);
         if (toast != null) toastBar(c);
         c.restore();
@@ -534,10 +594,10 @@ public class ClassicView extends View {
 
         float left = bx;                                 // left edge of what sits on the right
 
-        // a song is loaded: play triangle, or two 3x10 bars when paused, left of the battery
-        if (transportMark && playback.hasSong()) {
+        // a song or a movie is loaded: play triangle, or two 3x10 bars when paused, left of the battery
+        if (transportMark && (film.isOpen() || playback.hasSong())) {
             float mx = left - 8 - 9, my = h / 2 - 5;
-            if (playback.playing()) {
+            if (sounding()) {
                 Path tri = path();
                 tri.moveTo(mx, my);
                 tri.lineTo(mx + 9, my + 5);
@@ -554,8 +614,18 @@ public class ClassicView extends View {
 
         // the label takes what is left: a long album title is cut, never drawn under the mark
         Paint p = type(Theme.STRONG, Theme.T_CAPS, th.dim);
-        String label = ellipsize(sc.title.toUpperCase(Locale.US), p, left - 14 - Theme.PAD_L, Theme.CAPS_TRACK);
-        text(c, label, Theme.PAD_L, mid(p, 0, h), p, Theme.CAPS_TRACK);
+        float track = joined(sc.title) ? 0 : Theme.CAPS_TRACK;
+        String label = ellipsize(sc.title.toUpperCase(Locale.US), p, left - 14 - Theme.PAD_L, track);
+        text(c, label, Theme.PAD_L, mid(p, 0, h), p, track);
+    }
+
+    /** Arabic or Hebrew in it: letters that join, or run from right to left, cannot be drawn one by one with space between. */
+    private static boolean joined(String t) {
+        for (int i = 0; i < t.length(); i++) {
+            byte d = Character.getDirectionality(t.charAt(i));
+            if (d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) return true;
+        }
+        return false;
     }
 
     /** The toast: one inverted line across the bottom, or across the top (solid, like the selection bar). */

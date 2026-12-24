@@ -268,6 +268,13 @@ final class Playback {
         changed();
     }
 
+    /** A movie takes over: pauses as the button does, so that the place is saved, and frees the player. Play goes on from there. */
+    void rest() {
+        if (!hasSong()) return;
+        if (active.isPlaying()) toggle();
+        active.rest();
+    }
+
     /** The Next button. On a queue of one (an audiobook) it would only rewind to 0:00 and stop: the place is kept. */
     void next() {
         if (!hasSong()) return;
@@ -378,6 +385,7 @@ final class Playback {
         float f = volumePercent() / 100f;
         silent.setVolume(f);
         if (real() != null) real.setVolume(f);
+        v.film().applyVolume();
     }
 
     // ---- state ----

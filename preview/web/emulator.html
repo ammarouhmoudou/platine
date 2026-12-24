@@ -15,7 +15,11 @@
   .device { width:544px; padding:32px 32px 40px; border-radius:44px; background:var(--shell); border:1px solid var(--edge);
             display:flex; flex-direction:column; align-items:center; gap:36px; user-select:none; touch-action:none; }
   .glass { padding:6px; border-radius:6px; background:#0b0b0d; }
-  canvas { display:block; width:480px; height:360px; border-radius:2px; transition:filter .25s; }
+  /* a movie lies behind the canvas, which is see-through there; the backlight dims both */
+  #lcd { position:relative; width:480px; height:360px; border-radius:2px; overflow:hidden; background:#000; transition:filter .25s; }
+  video { position:absolute; object-fit:fill; }
+  video[hidden] { display:none; }
+  canvas { position:absolute; left:0; top:0; display:block; width:480px; height:360px; }
   canvas.px { image-rendering:pixelated; }
   .wheel { position:relative; width:300px; height:300px; border-radius:50%; background:var(--wheel); border:1px solid var(--edge); cursor:grab; }
   .wheel:active { cursor:grabbing; }
@@ -49,7 +53,7 @@
 <body data-theme="Blanc">
 <div id="fit">
   <div class="device">
-    <div class="glass"><canvas id="screen" width="960" height="720"></canvas></div>
+    <div class="glass"><div id="lcd"><video id="film" playsinline preload="auto" hidden></video><canvas id="screen" width="960" height="720"></canvas></div></div>
     <div class="wheel" id="wheel">
       <span class="lab menu">MENU</span>
       <span class="lab prev">&#9664;&#9664;</span>
@@ -61,7 +65,7 @@
 </div>
 <aside>
   <h1>Platine emulator</h1>
-  <p>The app's real drawing code, run on the PC. Drag around the wheel to scroll. Songs from the music folder play here, in this page.</p>
+  <p>The app's real drawing code, run on the PC. Drag around the wheel to scroll. Songs from the music folder play here, in this page, and so do movies, as far as the browser can decode them.</p>
   <dl>
     <dt><kbd>&uarr;</kbd> <kbd>&darr;</kbd></dt><dd>scroll (or mouse wheel)</dd>
     <dt><kbd>Enter</kbd></dt><dd>centre &middot; hold &frac12; s = hold</dd>
@@ -88,7 +92,7 @@ function send(k) {
   queue = queue.then(() => fetch('/key?k=' + k + '&pg=' + me)).then(async r => {
     if (r.status === 500) { crashed(await r.text()); return; }
     if (crash) { crash = ''; hint(''); }         // a button works again
-    command(r.headers.get('X-Audio'));
+    obey(r);
   }).catch(() => {});
 }
 
@@ -209,7 +213,11 @@ let srv = null, st = null;                       // the server run, and the orde
 let newest = -1;                                 // highest r heard from this run, whoever has the sound
 let wantPlay = false, blocked = false, failed = false, pendingSeek = null, lastReport = '';
 
-function hint(s) { s = crash || s; soundEl.textContent = s; soundEl.hidden = !s; }
+let said = '', filmHint = '';                     // what the sound wants to say, and the movie
+function hint(s) { said = s; s = crash || s || filmHint; soundEl.textContent = s; soundEl.hidden = !s; }
+
+// every reply carries both orders
+function obey(r) { command(r.headers.get('X-Audio')); showFilm(r.headers.get('X-Video')); }
 
 function start() {
   const p = audio.play(), g = st.g;
@@ -236,7 +244,7 @@ function seek(sec) {
 function command(h) {
   if (!h) return;
   const q = new URLSearchParams(h), num = k => +q.get(k);
-  if (q.get('i') !== srv) { srv = q.get('i'); st = null; newest = -1; have = -1; }   // another run numbers its pictures anew
+  if (q.get('i') !== srv) { srv = q.get('i'); st = null; newest = filmNewest = -1; have = -1; dropFilm(); }   // another run numbers its pictures and movies anew
   if (num('r') < newest) return;                 // a reply that arrived late (it may name the previous owner)
   newest = num('r');
   const fresh = st === null;                     // page just opened, or the server restarted
@@ -245,7 +253,7 @@ function command(h) {
   st.r = num('r');
 
   const b = num('b');
-  cv.style.filter = b >= 100 ? '' : 'brightness(' + (0.25 + 0.0075 * b).toFixed(3) + ')';   // 10 % stays readable, like a backlight
+  document.getElementById('lcd').style.filter = b >= 100 ? '' : 'brightness(' + (0.25 + 0.0075 * b).toFixed(3) + ')';   // 10 % stays readable, like a backlight
   if (q.get('o') !== me) {
     // Another tab has the sound: stay silent and forget the order, so that if this page gets the sound later
     // (a key pressed here, or the other tab closed) it joins the song where it is, like a page just opened.
@@ -293,7 +301,7 @@ function report() {
           + '&play=' + (moving ? 1 : 0) + (audio.ended ? '&ended=1' : '') + (failed ? '&err=1' : '');
   if (!moving && u === lastReport) return;       // standing still: said once is enough
   lastReport = u;
-  fetch('/report?' + u).then(async r => r.status === 500 ? crashed(await r.text()) : command(r.headers.get('X-Audio'))).catch(() => {});
+  fetch('/report?' + u).then(async r => r.status === 500 ? crashed(await r.text()) : obey(r)).catch(() => {});
 }
 setInterval(report, 250);
 for (const ev of ['ended', 'playing', 'pause', 'waiting', 'seeked', 'durationchange']) audio.addEventListener(ev, () => report());
@@ -302,6 +310,101 @@ audio.addEventListener('loadedmetadata', () => {
   report();
 });
 audio.addEventListener('error', () => { if (st && st.n >= 0 && audio.error) fail(); });
+
+// ---- movies ----
+// The same with one video element and the X-Video header:
+//   i, r, p, sg, s, v, t, o as above, g number of the movie (0 none), a audio track (0 = the browser's own choice),
+//   x left,top,right,bottom of the picture, of 480 x 360.
+// It plays /video/<g>; filmReport() says where it is, how large it is, which audio track it plays and whether it shows.
+const film = document.getElementById('film');
+let fm = null, filmNewest = -1, filmSeek = null, filmFailed = false, lastFilm = '';
+
+function setFilmHint(s) { if (s !== filmHint) { filmHint = s; hint(said); } }
+
+function dropFilm() {
+  if (film.hasAttribute('src')) { film.pause(); film.removeAttribute('src'); film.load(); }
+  film.hidden = true;
+  fm = null; filmSeek = null; filmFailed = false; lastFilm = '';
+}
+
+// Many browsers have no list of audio tracks: they play the first one, and the app is told so. Once per movie, as soon
+// as its header is in and before anything is reported about it.
+function chooseTrack() {
+  if (fm.track !== undefined || film.readyState < 1) return;
+  const list = film.audioTracks;
+  fm.track = 0;
+  if (fm.a > 0 && list && fm.a < list.length) {
+    for (let i = 0; i < list.length; i++) list[i].enabled = i === fm.a;
+    if (list[fm.a].enabled) fm.track = fm.a;
+  }
+  if (fm.track !== fm.a) { fm.say = 'This browser only plays the first audio track'; setFilmHint(fm.say); }
+}
+
+function startFilm() {
+  const p = film.play(), g = fm.g;
+  if (p) p.then(() => { if (fm && fm.g === g) setFilmHint(fm.say); }, e => {
+    if (!fm || fm.g !== g) return;
+    if (e.name === 'NotAllowedError') setFilmHint('Click to play the movie');
+    else if (e.name === 'NotSupportedError') failFilm();
+  });
+}
+
+function failFilm() { filmFailed = true; lastFilm = ''; filmReport(); }
+
+function seekFilm(sec) {
+  if (film.readyState >= 1) { filmSeek = null; film.currentTime = sec; } else filmSeek = sec;
+}
+
+function showFilm(h) {
+  if (!h) return;
+  const q = new URLSearchParams(h), num = k => +q.get(k);
+  if (q.get('i') !== srv || num('r') < filmNewest) return;    // command() has just noted the run this reply is from
+  const news = num('r') > filmNewest;
+  filmNewest = num('r');
+  if (!num('g') || q.get('o') !== me) {
+    dropFilm();
+    setFilmHint(num('g') ? 'The movie is playing in another tab' : '');
+    return;
+  }
+  if (!news && fm) return;
+  const fresh = fm === null, [l, t, r, b] = q.get('x').split(',');
+  Object.assign(film.style, { left: l + 'px', top: t + 'px', width: r - l + 'px', height: b - t + 'px' });
+  film.volume = Math.max(0, Math.min(1, num('v') / 100));
+  const p = q.get('p') === '1';
+  if (fresh || num('g') !== fm.g) {
+    dropFilm();
+    setFilmHint('');
+    fm = { g: num('g'), sg: num('sg'), p, a: num('a'), say: '' };
+    film.hidden = false;
+    film.src = '/video/' + fm.g;
+    if (num('t') > 0) seekFilm(num('t') / 1000);
+    if (p) startFilm();
+    return;
+  }
+  if (num('sg') !== fm.sg) { fm.sg = num('sg'); seekFilm(num('s') / 1000); }
+  if (p !== fm.p) { fm.p = p; if (p) startFilm(); else { film.pause(); setFilmHint(fm.say); } }
+}
+
+function filmReport() {
+  if (!fm) return;
+  chooseTrack();
+  const pos = filmSeek !== null ? filmSeek : film.currentTime, dur = isFinite(film.duration) ? film.duration : 0;
+  const moving = !film.paused && !film.ended && !film.seeking && film.readyState >= 3;
+  const u = 'pg=' + me + '&i=' + srv + '&g=' + fm.g + '&sg=' + fm.sg + '&pos=' + Math.round(pos * 1000) + '&dur=' + Math.round(dur * 1000)
+          + '&a=' + (fm.track || 0) + '&w=' + film.videoWidth + '&h=' + film.videoHeight + '&pic=' + (film.readyState >= 2 && !film.seeking ? 1 : 0)
+          + '&play=' + (moving ? 1 : 0) + (film.ended ? '&ended=1' : '') + (filmFailed ? '&err=1' : '');
+  if (!moving && u === lastFilm) return;
+  lastFilm = u;
+  fetch('/film?' + u).then(async r => r.status === 500 ? crashed(await r.text()) : obey(r)).catch(() => {});
+}
+setInterval(filmReport, 250);
+for (const ev of ['ended', 'playing', 'pause', 'waiting', 'seeked', 'loadeddata', 'durationchange']) film.addEventListener(ev, () => filmReport());
+film.addEventListener('loadedmetadata', () => {
+  if (fm) chooseTrack();
+  if (filmSeek !== null) { const t = filmSeek; filmSeek = null; film.currentTime = t; }
+  filmReport();
+});
+film.addEventListener('error', () => { if (fm && film.error) failFilm(); });
 
 // wheel tick: a few milliseconds of fading noise. Browsers only open the sound output after a click or a key.
 let actx = null, tickBuf = null;
@@ -325,6 +428,7 @@ function gesture() {
   }
   if (actx && actx.state === 'suspended') actx.resume();
   if (st && blocked && wantPlay && audio.paused) start();   // the click the browser was waiting for
+  if (fm && fm.p && filmHint && film.paused) startFilm();
 }
 for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, gesture, true);
 
@@ -348,11 +452,12 @@ async function loop() {
       }
       force = false;
       if (!crash) statusEl.textContent = 'Connected to the emulator server';
-      command(r.headers.get('X-Audio'));
+      obey(r);
       if (r.status === 200) {
         const theme = r.headers.get('X-Theme');
         if (theme) document.body.dataset.theme = theme;
         const bmp = await createImageBitmap(await r.blob());
+        ctx.clearRect(0, 0, cv.width, cv.height);  // or the last screen stays where this one is see-through
         ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
         // only now is it on the canvas; a picture asked for at the other pixel size is drawn, then asked again
         if (sent === scale) have = +r.headers.get('X-Frame');
@@ -365,7 +470,7 @@ async function loop() {
       statusEl.textContent = 'Emulator server stopped. Run .\\emulator.ps1';
       crash = ''; hint('');                      // went with the server
       force = true; have = -1;
-      audio.pause(); st = null; srv = null; newest = -1; wantPlay = false;   // the player is off: when it is back, start from what it says
+      audio.pause(); st = null; srv = null; newest = -1; wantPlay = false; dropFilm();   // the player is off: when it is back, start from what it says
       await sleep(1000);
     }
   }

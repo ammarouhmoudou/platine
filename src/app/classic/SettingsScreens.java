@@ -319,21 +319,29 @@ class TextScreen extends Screen {
 
     /** A paragraph in body type, wrapped to the screen. */
     TextScreen para(String text) {
-        for (String line : wrap(text, v.type(Theme.REGULAR, Theme.T_META, 0), WIDTH)) put(LINE, line, null, LINE_H);
+        for (String line : wrap(text, v.type(Theme.REGULAR, Theme.T_META, 0))) put(LINE, line, null, LINE_H);
         return this;
     }
 
     /** A paragraph in small dim type. */
     TextScreen note(String text) {
-        for (String line : wrap(text, v.type(Theme.REGULAR, Theme.T_SMALL, 0), WIDTH)) put(NOTE, line, null, NOTE_H);
+        for (String line : wrap(text, v.type(Theme.REGULAR, Theme.T_SMALL, 0))) put(NOTE, line, null, NOTE_H);
         return this;
     }
 
     TextScreen gap(float h) { return put(GAP, null, null, h); }
 
-    /** Greedy word wrap. A word wider than the line (a folder path) is cut, after a separator when there is one. */
-    private static List<String> wrap(String text, Paint p, float max) {
+    private static List<String> wrap(String text, Paint p) {
         List<String> out = new ArrayList<String>();
+        wrap(text, p, WIDTH, out, Integer.MAX_VALUE);
+        return out;
+    }
+
+    /**
+     * Greedy word wrap, added to `out` until that holds `most` lines. A word wider than the line (a folder path, or a
+     * sentence in a language without spaces) is cut, after a separator when there is one.
+     */
+    static void wrap(String text, Paint p, float max, List<String> out, int most) {
         String line = "";
         for (String word : text.split(" ")) {
             while (p.measureText(word) > max) {
@@ -341,8 +349,8 @@ class TextScreen extends Screen {
                     out.add(line);
                     line = "";
                 }
-                int n = word.length();
-                while (n > 1 && p.measureText(word.substring(0, n)) > max) n--;
+                if (out.size() >= most) return;
+                int n = fits(word, p, max);
                 int cut = Math.max(word.lastIndexOf('/', n - 1), word.lastIndexOf('\\', n - 1)) + 1;
                 if (cut > 1) n = cut;
                 out.add(word.substring(0, n));
@@ -355,9 +363,23 @@ class TextScreen extends Screen {
                 out.add(line);
                 line = word;
             }
+            if (out.size() >= most) return;
         }
         if (line.length() > 0) out.add(line);
-        return out;
+    }
+
+    /** How many letters of a word go in `max`, one at least: by halving, and no letter is parted from its accent. */
+    private static int fits(String word, Paint p, float max) {
+        int lo = 0, hi = word.length(), n = 0;
+        while (lo < hi) {
+            int m = (lo + hi + 1) / 2;
+            if (p.measureText(word, 0, m) > max) hi = m - 1; else lo = m;
+        }
+        for (int end = ClassicView.glyphEnd(word, 0); n == 0 || end <= lo; end = ClassicView.glyphEnd(word, end)) {
+            n = end;
+            if (n == word.length()) break;
+        }
+        return n;
     }
 
     private float view() { return ClassicView.REF_H - Theme.TITLE_H; }
@@ -477,6 +499,7 @@ final class ControlsScreen extends TextScreen {
         para("In Stations: hides the station.");
         para("On the letters of Search: deletes the last one.");
         para("On the stopwatch: back to zero.");
+        para("On a movie in the list: forgets the place where you left it.");
         gap(10);
         head("Menu");
         para("Back one screen.");
@@ -495,6 +518,13 @@ final class ControlsScreen extends TextScreen {
         para("Centre, then wheel: moves through the song, " + NowPlayingScreen.SCRUB_STEP_MS / 1000 + " seconds a click. "
                 + "Turned fast in a long song, it speeds up. "
                 + "Centre again to leave, or wait " + NowPlayingScreen.SCRUB_MS / 1000 + " seconds.");
+        gap(10);
+        head("Movies");
+        para("Wheel: volume.");
+        para("Centre, then wheel: moves through the movie, as in Now Playing.");
+        para("Next: " + MovieScreen.FORWARD_MS / 1000 + " seconds forward. Previous: " + MovieScreen.BACK_MS / 1000 + " seconds back.");
+        para("Centre, held: audio and subtitles.");
+        para("Menu: leaves the movie, and keeps your place.");
         gap(10);
         head("Screen Lock");
         para("In Extras. Every button is ignored until the centre is held.");

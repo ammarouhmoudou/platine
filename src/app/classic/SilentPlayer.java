@@ -50,6 +50,8 @@ final class SilentPlayer implements Player {
         timer.removeCallbacks(end);
     }
 
+    public void rest() { pause(); }              // there is nothing to let go of
+
     public void seekTo(int ms) {
         boolean was = playing;
         pause();

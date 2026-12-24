@@ -17,14 +17,19 @@ import android.os.Process;
 import android.provider.MediaStore;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.List;
 
 /**
- * The single Activity. It owns one full-screen View that draws the whole interface itself.
- * Nothing here is Android UI: no widgets, no layouts. It routes keys, keeps the settings, owns the audio player,
- * reads the battery and loads the music from the media index.
+ * The single Activity. It owns one full-screen View that draws the whole interface itself. Behind it, while a movie is
+ * open, is the surface the movie is shown on (see AndroidVideo).
+ * Nothing here is Android UI: no widgets, and the one layout only puts that surface behind the View. It routes keys,
+ * keeps the settings, owns the two players, reads the battery and loads the music from the media index.
  */
 public class MainActivity extends Activity implements Host {
 
@@ -39,8 +44,9 @@ public class MainActivity extends Activity implements Host {
     static MainActivity live;
 
     private ClassicView view;
-    private SharedPreferences prefs, queuePrefs;
+    private SharedPreferences prefs, queuePrefs, videoPrefs;
     private AndroidPlayer player;
+    private AndroidVideo video;
     private AudioManager audio;
     private boolean longPressed;             // the centre press that is down has already acted as a hold
     private boolean menuHeld;                // the same for the Menu button
@@ -54,9 +60,17 @@ public class MainActivity extends Activity implements Host {
         @Override public void onReceive(Context c, Intent i) { readBattery(i); }
     };
 
-    /** The storage was mounted, or the system finished indexing it (after boot, or after a copy over USB): look again. */
+    /**
+     * The storage was mounted, or the system finished indexing it (after boot, or after a copy over USB): look again.
+     * It is about to go away: a movie lets go of its file, because the system kills the process that still holds one, and
+     * for a movie that is the media process.
+     */
     private final BroadcastReceiver scanReceiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { loadMusic(); }
+        @Override public void onReceive(Context c, Intent i) {
+            if (Intent.ACTION_MEDIA_EJECT.equals(i.getAction())) { view.film().park(); return; }
+            loadMusic();
+            view.movies().refresh();                 // also when the music is the same as before
+        }
     };
 
     // Music copied in other ways never sends that broadcast, so the index itself is watched too. It changes row by
@@ -84,22 +98,27 @@ public class MainActivity extends Activity implements Host {
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         prefs = getSharedPreferences("classic", MODE_PRIVATE);
         queuePrefs = getSharedPreferences("classic-queue", MODE_PRIVATE);    // read in the background from here on
+        videoPrefs = getSharedPreferences("classic-video", MODE_PRIVATE);
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
         audio.loadSoundEffects();                           // the wheel tick; they are not loaded when touch sounds are off
         player = new AndroidPlayer(this);
         view = new ClassicView(this);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        video = new AndroidVideo(this, root);               // adds nothing to it before the first movie
         view.setHost(this);                                 // the view reads its saved settings through the host
         view.startReading();                                // nothing to list until loadMusic() has an answer
         ui.postDelayed(readingOver, READING_MAX_MS);
         player.setOnChange(new Runnable() {                 // paused by a call for focus, unplugged headphones, a bad file
             public void run() { view.playbackChanged(); }
         });
-        setContentView(view);
+        setContentView(root);
         live = this;
         MediaButtons.claim(this, audio);                    // transport keys keep working with the screen off
 
         IntentFilter scanned = new IntentFilter(Intent.ACTION_MEDIA_SCANNER_FINISHED);
         scanned.addAction(Intent.ACTION_MEDIA_MOUNTED);
+        scanned.addAction(Intent.ACTION_MEDIA_EJECT);
         scanned.addDataScheme("file");
         registerReceiver(scanReceiver, scanned);
         try {
@@ -188,18 +207,29 @@ public class MainActivity extends Activity implements Host {
     // ---- Host: settings live in SharedPreferences "classic", all as strings ----
     //      apply() writes on another thread, but always the whole file. The queue that was playing can be thousands of
     //      paths: in a file of its own, it is not written again with every volume click and every place in a song.
+    //      The movies have a small one too, because their mark (MoviePlayback.TRYING) has to be on the disk before the
+    //      player gets the file: that one key waits for its write, a system that goes down at once would lose it.
 
-    private SharedPreferences file(String key) { return Session.QUEUE.equals(key) ? queuePrefs : prefs; }
+    private SharedPreferences file(String key) {
+        return Session.QUEUE.equals(key) ? queuePrefs : key.startsWith("video.") ? videoPrefs : prefs;
+    }
 
     @Override public String getPref(String key, String def) { return file(key).getString(key, def); }
-    @Override public void putPref(String key, String value) { file(key).edit().putString(key, value).apply(); }
+    @Override public void putPref(String key, String value) {
+        SharedPreferences.Editor e = file(key).edit().putString(key, value);
+        if (MoviePlayback.TRYING.equals(key)) e.commit(); else e.apply();
+    }
     @Override public void clearPrefs() {
         prefs.edit().clear().apply();
         queuePrefs.edit().clear().apply();
+        videoPrefs.edit().clear().apply();
     }
 
     /** One player for the life of the Activity; the view pauses it, onDestroy releases it. */
     @Override public Player player() { return player; }
+
+    /** The same for movies. */
+    @Override public VideoPlayer video() { return video; }
 
     @Override
     public void setBrightness(int percent) {
@@ -219,6 +249,31 @@ public class MainActivity extends Activity implements Host {
      * are off (Settings > Clicker is the switch here); -1 = the system's usual level for these sounds.
      */
     @Override public void click() { audio.playSoundEffect(AudioManager.FX_KEY_CLICK, -1f); }
+
+    /** The movie folders of the storage, and of the card when the player has one besides it. */
+    @Override
+    public File[] movieFolders() {
+        String state = Environment.getExternalStorageState();
+        if (!Environment.MEDIA_MOUNTED.equals(state) && !Environment.MEDIA_MOUNTED_READ_ONLY.equals(state)) return null;
+        List<File> storages = new ArrayList<File>();
+        storages.add(Environment.getExternalStorageDirectory());
+        String more = System.getenv("SECONDARY_STORAGE");       // not on every player; several paths are split by ":"
+        if (more != null) for (String path : more.split(":")) if (path.length() > 0) storages.add(new File(path));
+        return Movies.folders(storages.toArray(new File[storages.size()]));
+    }
+
+    @Override
+    public void background(final Runnable work, final Runnable then) {
+        new Thread(new Runnable() {
+            public void run() {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);    // reading files must not slow the wheel
+                work.run();
+                runOnUiThread(new Runnable() {
+                    public void run() { if (!gone) then.run(); }
+                });
+            }
+        }, "background").start();
+    }
 
     private void readBattery(Intent i) {
         if (i == null) return;
@@ -287,7 +342,7 @@ public class MainActivity extends Activity implements Host {
                 view.playPause();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_STOP:
-                if (view.playback().playing()) view.playback().toggle();    // stop = pause, never start
+                view.stop();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_NEXT:
                 view.next();
@@ -363,8 +418,9 @@ public class MainActivity extends Activity implements Host {
         ui.removeCallbacks(readingOver);
         getContentResolver().unregisterContentObserver(indexWatch);
         unregisterReceiver(scanReceiver);
-        view.release();                            // stops the timers and pauses the queue
-        player.release();                          // the host owns the player
+        view.release();                            // stops the timers, pauses the queue and closes the movie
+        player.release();                          // the host owns the players
+        video.release();
         super.onDestroy();
     }
 }

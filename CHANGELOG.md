@@ -12,6 +12,34 @@ The app still reports version 0.1.
 
 ### Added
 
+- **Videos lists the movies on the player.** Movies and Music Videos show what is in the folders `Movies`, `Videos`,
+  `Films` or `Music Videos` (any case, up to four folders deep, 500 files at most), A-Z, with a title made from the
+  file name (and the folder, where two have the same one) and the length. A movie that cannot be played is marked
+  "Cannot play", and the centre button says why: H.265 or another codec, 10-bit colour, a picture that is too large,
+  protected, damaged or cut short, or a kind of file other than MP4 and MKV. Which movies pass is a judgement from the
+  file's header, not something a Y1 has confirmed. *The header reader was compared with ffprobe on made files and five
+  real movies, and the crawler reads cut and damaged ones. Finding the folders on the Y1's own storage is compiled,
+  not run on a Y1.*
+- **Movies play.** Centre on a movie plays it full screen, from where it was left; held, it forgets that place. Wheel
+  = volume, centre then wheel = scrub (the movie jumps once, when the wheel rests), Next = 30 seconds forward,
+  Previous = 10 back, Menu = back to the list. The music pauses first, and Play goes on with it afterwards. A movie
+  keeps the screen on while it plays, and pauses when the screen goes off. One that may not play asks first. One that
+  does not open within 15 seconds, stands still for 10, is refused or takes the system's media process down is closed,
+  with the reason; it is not tried again by itself, and one that did not open in time or took the media process down
+  asks the next time. New music that arrives during a movie shows up when you are back on the main menu. *The crawler
+  plays all of this against a stand-in that answers what it is told. The player itself (`AndroidVideo`) is compiled,
+  not run on a Y1: whether movies play there, how smoothly, and what a bad file does to it is not known. The emulator
+  plays movies in its page too. Tried in a browser on 25 Dec with converted movies: play, pause, volume, scrub, 30
+  seconds forward and 10 back, the kept place, the end, a refused file, and the music before and after.*
+- **Audio track and subtitles.** Centre held on a movie that is open pauses it and lists its audio tracks and the
+  `.srt` files next to it (`Movie.srt`, `Movie.eng.srt`, `Movie.fre.forced.srt`). Subtitles change at once; for
+  another audio track the movie is closed and opened again at the same place. The choice counts for the next movies
+  too, by language, until Reset Settings. Subtitles are white, each line on a black plate, and the picture moves up to
+  make room. If the track cannot be changed, a note says so and the movie goes on with the first one. *The crawler
+  reads whole, odd and damaged subtitle files and changes tracks on a stand-in. Changing the track through Android's
+  MediaPlayer is compiled, not run on a Y1, and its video chip may refuse it. Tried in a browser on 25 Dec: the list, and
+  subtitles in English and French. The other audio track was not heard there: that browser has no list of audio
+  tracks, so it plays the first one and says so.*
 - **Menu held goes home.** Holding Menu for half a second goes straight to the main menu from anywhere; the music
   keeps playing. A short press is still one screen back. Screen Lock stays locked, and the result list of Search
   goes back to its letters first. *On the Y1 this depends on the Menu button reporting a long press: not checked.*

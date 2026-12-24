@@ -18,6 +18,9 @@ abstract class Screen {
     /** false = full-screen (boot, lock, game): no title bar is drawn over the top 34 px. */
     boolean titleBar() { return true; }
 
+    /** A movie shows behind this screen: the view fills nothing, and draw() leaves the picture's place empty. */
+    boolean seeThrough() { return false; }
+
     /** The wheel turned one detent: d = -1 (counter-clockwise, up) or +1. */
     void wheel(int d) { }
 

@@ -6,6 +6,8 @@ interface Player {
     void load(Library.Song s, boolean autoplay);
     void play();
     void pause();
+    /** Pauses, and lets go of the file and the decoder. play() goes on from the same place. */
+    void rest();
     void seekTo(int ms);
     int positionMs();
     /** 0 while unknown: Playback then falls back to the song's tagged length. */

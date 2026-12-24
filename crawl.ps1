@@ -1,7 +1,9 @@
 <#
   Navigation crawl: compiles the real app code (everything in src/ except the device-only files, see _sources.ps1)
   against preview/shim and runs NavCrawl, which presses every row of every menu in Noir and Blanc, with the demo
-  library, a real one, an empty one and a player still reading its music. Needs only a JDK, and writes nothing but its class files (.emulator\crawl-classes).
+  library, a real one, an empty one and a player still reading its music. Needs only a JDK, and writes nothing but its
+  class files (.emulator\crawl-classes) and hundreds of tiny movie and subtitle files, in a temporary folder it
+  removes at the end.
 
     .\crawl.ps1                      # real library: $env:CLASSIC_MUSIC, else %USERPROFILE%\Music\Y1-backup\Music (skipped when there is none)
     .\crawl.ps1 -Music D:\Music      # another music folder

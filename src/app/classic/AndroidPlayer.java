@@ -136,6 +136,18 @@ final class AndroidPlayer implements Player {
         stopSound();
     }
 
+    /** For a movie. An answer that is still on its way (the song just ended) must not start the next song under it. */
+    public void rest() {
+        pause();
+        if (song == null || song.source == null) return;
+        load++;
+        resumeAt = state == ENDED ? 0 : positionMs();
+        focus = false;                                       // the movie takes it: play() has to ask again
+        ducked = false;
+        stayAwake(false);
+        drop();
+    }
+
     public void seekTo(int ms) {
         if (released || song == null) return;
         int to = Math.max(0, duration > 0 ? Math.min(duration, ms) : ms);
@@ -167,18 +179,23 @@ final class AndroidPlayer implements Player {
     public void setVolume(float v01) {
         if (released) return;
         volume = Math.max(0f, Math.min(1f, v01));
-        trim = 1f;
+        trim = stream(am, volume);
+        applyTrim();
+    }
+
+    /** Sets the system's music volume for a level of 0-1, and returns what is left to do on the player. AndroidVideo's too. */
+    static float stream(AudioManager am, float level) {
         try {
             int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-            int step = (int) Math.ceil(volume * max - 0.001f);
+            int step = (int) Math.ceil(level * max - 0.001f);
             if (am.getStreamVolume(AudioManager.STREAM_MUSIC) != step) am.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0);
             // the system may refuse to go that high (hearing protection with headphones): then stay at full trim
             int got = am.getStreamVolume(AudioManager.STREAM_MUSIC);
-            if (got >= step && step > 0) trim = Math.max(0f, Math.min(1f, volume * max / step));
+            if (got >= step && step > 0) return Math.max(0f, Math.min(1f, level * max / step));
         } catch (RuntimeException e) {
             Log.w(TAG, "volume: " + e);
         }
-        applyTrim();
+        return 1f;
     }
 
     public float volume() {

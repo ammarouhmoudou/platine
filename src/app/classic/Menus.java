@@ -55,13 +55,13 @@ final class Menus {
         }
     }
 
-    // Video, photos and podcasts are not built. The headlines joke on purpose; the line under
+    // Video playlists, photos and podcasts are not built. The headlines joke on purpose; the line under
     // each one still says plainly that the thing is not built.
     static Screen videos(final ClassicView v) {
         return new MenuScreen(v, "Videos", false,
-                Item.opens("Movies", () -> new EmptyScreen(v, "Movies", "Movies? On this screen?", "480 x 360 pixels, be serious\nVideo is not built")),
-                Item.opens("Music Videos", () -> new EmptyScreen(v, "Music Videos", "Just listen to it", "Video is not built")),
-                Item.opens("Video Playlists", () -> new EmptyScreen(v, "Video Playlists", "A playlist of nothing", "Video is not built")));
+                Item.opens("Movies", () -> new MoviesScreen(v, "Movies", false)),
+                Item.opens("Music Videos", () -> new MoviesScreen(v, "Music Videos", true)),
+                Item.opens("Video Playlists", () -> new EmptyScreen(v, "Video Playlists", "A playlist of nothing", "Video playlists are not built")));
     }
 
     static Screen photos(final ClassicView v) {
@@ -176,7 +176,12 @@ final class Menus {
                 if (v.reading()) v.paneCard(c, "SHUFFLE", null, 0, MusicScreens.READING);
                 else v.paneCard(c, "SHUFFLE", String.valueOf(n), 64, n == 1 ? "song" : "songs, pure chaos");
             } else if (item.equals("Videos")) {
-                v.paneCard(c, "VIDEOS", "0", 64, "it's a music player");
+                int state = v.movies().state(), n = v.movies().all().size(), clips = 0;
+                for (Movie m : v.movies().all()) if (m.clip) clips++;
+                if (state == Movies.NO_STORAGE) v.paneCard(c, "VIDEOS", null, 0, MoviesScreen.NO_STORAGE);
+                else if (state != Movies.READY) v.paneCard(c, "VIDEOS", null, 0, MoviesScreen.READING);
+                else v.paneCard(c, "VIDEOS", String.valueOf(n), 64, n == 0 ? "it's a music player"
+                            : clips == 0 ? (n == 1 ? "movie" : "movies") : (n == 1 ? "video" : "videos"));
             } else if (item.equals("Photos")) {
                 v.paneCard(c, "PHOTOS", "0", 64, "why photos, dude?");
             } else if (item.equals("Podcasts")) {

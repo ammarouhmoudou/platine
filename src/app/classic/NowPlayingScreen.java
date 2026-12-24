@@ -6,7 +6,7 @@ import android.graphics.Paint;
 /**
  * Now Playing: cover, title / artist / album, "n OF m", and the progress row.
  * Wheel = volume (the progress row shows the volume for 2 s). Centre = scrub: the knob grows, the wheel moves
- * 5 s per detent, more when it is turned fast in a long track (see wheel()); centre again or 3 s without a turn
+ * 5 s per detent, more when it is turned fast in a long track (see WheelTurn); centre again or 3 s without a turn
  * leaves. Nothing loaded = an empty state.
  */
 final class NowPlayingScreen extends Screen {
@@ -24,11 +24,6 @@ final class NowPlayingScreen extends Screen {
     private boolean scrubbing() { return ClassicView.now() < scrubUntil; }
     private boolean volume() { return ClassicView.now() < volumeUntil; }
 
-    /**
-     * A scrub click follows the rule of the long lists: 5 s, doubling while the wheel turns fast, up to the whole track
-     * in about ACCEL_CROSS clicks (ten hours = 12.5 minutes a click). A track that 5 s a click already crosses in that
-     * many (4 minutes), or whose length is not known yet, never speeds up.
-     */
     void wheel(int d) {
         Playback pb = v.playback();
         if (!pb.hasSong()) return;
@@ -37,11 +32,7 @@ final class NowPlayingScreen extends Screen {
             if (pb.current() != scrubbed) turn.reset();
             scrubbed = pb.current();
             turn.click(d);
-            int top = pb.durationMs() / ListScreen.ACCEL_CROSS, step = turn.step(SCRUB_STEP_MS, top);
-            // At full speed the end comes in no time, and a track that ends is left: an audiobook would lose its place.
-            // Only slow clicks go on into the last half minute, so also not the first ones of another fast turn.
-            if (d > 0 && turn.fast() && top > SCRUB_STEP_MS) step = Math.max(0, Math.min(step, pb.durationMs() - SCRUB_END_MS - pb.positionMs()));
-            pb.seekBy(d * step);
+            pb.seekBy(turn.scrub(d, pb.durationMs(), pb.positionMs()));
             scrubUntil = ClassicView.now() + SCRUB_MS;
         } else {
             pb.volumeBy(d);
@@ -103,49 +94,6 @@ final class NowPlayingScreen extends Screen {
             c.drawText(song.source == null ? "Demo song: no sound" : "No sound here", x, ClassicView.mid(p, y, 18), p);
         }
 
-        if (volume()) volumeRow(c, pb); else progressRow(c, pb);
-    }
-
-    /** Elapsed, 4 px bar with a 3 px knob, remaining. */
-    private void progressRow(Canvas c, Playback pb) {
-        Theme th = th();
-        float cy = 332;
-        int ms = pb.durationMs(), pos = Math.max(0, pb.positionMs());
-        boolean known = ms > 0;                                  // a file whose length the backend has not read yet
-        if (known && pos > ms) pos = ms;
-        float done = known ? pos / (float) ms : 0;
-        int len = ms / 1000, el = pos / 1000;
-        Paint p = v.type(Theme.REGULAR, 16, th.fg);
-        // h:mm:ss from one hour up (audiobooks), the way the lists write the same length
-        String a = Library.clock(el), b = known ? (len > el ? "-" : "") + Library.clock(len - el) : "-:--";
-        float aw = p.measureText(a), bw = p.measureText(b), base = ClassicView.mid(p, cy - 10, 20);
-        c.drawText(a, 18, base, p);
-        c.drawText(b, ClassicView.REF_W - 18 - bw, base, p);
-        float l = 18 + aw + 12, rr = ClassicView.REF_W - 18 - bw - 12, k = l + (rr - l) * done;
-        float knob = scrubbing() ? 16 : 8;                       // scrub mode: the knob doubles in height
-        v.fill(c, th.hair, l, cy - Theme.BAR / 2, rr, cy + Theme.BAR / 2);
-        v.fill(c, th.fg, l, cy - Theme.BAR / 2, k, cy + Theme.BAR / 2);
-        v.fill(c, th.fg, k - 1, cy - knob, k - 1 + Theme.KNOB, cy + knob);
-    }
-
-    /** Same row while the wheel sets the volume: label, bar, percent; a tick marks the volume limit. */
-    private void volumeRow(Canvas c, Playback pb) {
-        Theme th = th();
-        float cy = 332;
-        int vol = pb.volumePercent(), limit = pb.limit();
-        Paint p = v.type(Theme.STRONG, Theme.T_CAPS, th.dim);
-        float aw = ClassicView.width("VOLUME", p, Theme.CAPS_TRACK);
-        ClassicView.text(c, "VOLUME", 18, ClassicView.mid(p, cy - 10, 20), p, Theme.CAPS_TRACK);
-        p = v.type(Theme.REGULAR, 16, th.fg);
-        String b = String.valueOf(vol);
-        float bw = p.measureText("100");                         // fixed, so the bar does not jump at 100
-        c.drawText(b, ClassicView.REF_W - 18 - p.measureText(b), ClassicView.mid(p, cy - 10, 20), p);
-        float l = 18 + aw + 12, rr = ClassicView.REF_W - 18 - bw - 12, k = l + (rr - l) * vol / 100f;
-        v.fill(c, th.hair, l, cy - Theme.BAR / 2, rr, cy + Theme.BAR / 2);
-        v.fill(c, th.fg, l, cy - Theme.BAR / 2, k, cy + Theme.BAR / 2);
-        if (limit < 100) {
-            float lx = l + (rr - l) * limit / 100f;
-            v.fill(c, th.dim, lx, cy - 7, lx + Theme.HAIR, cy + 7);
-        }
+        if (volume()) PlayRows.volume(v, c, 332); else PlayRows.progress(v, c, 332, pb.positionMs(), pb.durationMs(), scrubbing());
     }
 }
