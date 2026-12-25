@@ -7,7 +7,6 @@ import android.graphics.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Music browsing: Artists, Albums, Songs, Genres, Composers, Audiobooks, and the lists between them and a song.
@@ -22,7 +21,6 @@ final class MusicScreens {
     static final float THUMB = 30;                          // cover thumbnail; also the track-number column
     static final float TEXT_X = Theme.PAD_L + THUMB + 10;   // where a row's text starts after either of them
     static final float GAP = 16;                            // least space between a title and the value on its right
-    static final float TITLE_MAX = 320;                     // a title in the title bar must stop before the mark and the clock
     static final String NO_MUSIC = "Music you copy to the player shows here";
     static final String READING = "Reading your music…";
 
@@ -45,23 +43,6 @@ final class MusicScreens {
 
     static List<Library.Song> songs(ClassicView v) {
         return noMusic(v) ? new ArrayList<Library.Song>() : v.lib().allSongs();
-    }
-
-    /**
-     * A screen title that fits the title bar. The bar draws titles in spaced capitals and does not shorten them,
-     * so a long album or genre name would run under the clock.
-     */
-    static String barTitle(ClassicView v, String title) {
-        String t = Library.label(title);
-        Paint p = v.type(Theme.STRONG, Theme.T_CAPS, v.th().dim);
-        if (capsWidth(t, p) <= TITLE_MAX) return t;
-        int n = t.length();
-        while (n > 1 && capsWidth(t.substring(0, n).trim() + "…", p) > TITLE_MAX) n--;
-        return t.substring(0, n).trim() + "…";
-    }
-
-    private static float capsWidth(String t, Paint p) {
-        return ClassicView.width(t.toUpperCase(Locale.US), p, Theme.CAPS_TRACK);
     }
 
     /** "m:ss", or "h:mm:ss" from one hour up. */
@@ -204,7 +185,7 @@ final class MusicScreens {
         SongList(ClassicView v, String title, List<Library.Song> songs) { this(v, title, songs, 0); }
 
         SongList(ClassicView v, String title, List<Library.Song> songs, float foot) {
-            super(v, barTitle(v, title), false, foot);
+            super(v, Library.label(title), false, foot);
             this.songs = songs;
         }
 
@@ -243,7 +224,7 @@ final class MusicScreens {
         private final int lead;                             // 1 when row 0 is "All Songs"
 
         ArtistAlbums(ClassicView v, String artist) {
-            super(v, barTitle(v, artist));
+            super(v, Library.label(artist));
             albums = noMusic(v) ? new ArrayList<Library.Album>() : v.lib().albumsBy(artist);
             lead = albums.size() > 1 ? 1 : 0;
         }

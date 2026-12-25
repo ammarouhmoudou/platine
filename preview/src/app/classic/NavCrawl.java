@@ -332,6 +332,7 @@ public class NavCrawl {
         unplayable(t);
         timers(t);
         sources();
+        longTitle(t);
         MovieChecks.screens(t);
         try { longLists(t); longTracks(t); accents(t); marquee(t); controls(t); toastPlace(t); searchHold(t); } finally { ClassicView.runClockForPreview(); }
     }
@@ -2092,6 +2093,25 @@ public class NavCrawl {
         v.select();
         turn(+1, run, fast);
         check(pb.positionMs() == run * five, "and turning it fast does not speed up the scrub that follows");
+        v.holdMenu();
+    }
+
+    /** A long artist name in the title bar uses the whole bar, up to the play mark, and never touches it. */
+    static void longTitle(Theme t) {
+        fresh(t);
+        String name = "The Very Long Orchestra of the Second Conservatory of Somewhere";
+        v.playback().play(v.lib().allSongs(), 0);
+        MusicScreens.ArtistAlbums s = new MusicScreens.ArtistAlbums(v, name);
+        check(name.equals(s.title), "an artist's screen keeps the whole name, the title bar cuts it");
+        v.push(s);
+        v.settleForPreview();
+        draw();
+        int[] px = pixels();
+        int last = 0, mark = 443 - 17;                   // where the play mark starts, left of the battery
+        for (int y = 0; y < (int) Theme.TITLE_H; y++)
+            for (int x = 0; x < mark; x++) if (px[y * ClassicView.REF_W + x] != px[0]) last = Math.max(last, x);
+        check(v.playback().hasSong() && last > 380 && last < mark - 8, "a long title runs up to the play mark and stops before it (last ink at " + last + ")");
+        snap("A long artist name in the title bar");
         v.holdMenu();
     }
 
