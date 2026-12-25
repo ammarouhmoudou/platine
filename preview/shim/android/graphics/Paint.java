@@ -1,8 +1,10 @@
 package android.graphics;
 
 import java.awt.Font;
+import java.awt.Graphics2D;
 import java.awt.font.FontRenderContext;
 import java.awt.font.LineMetrics;
+import java.text.Bidi;
 
 /** Desktop stand-in for android.graphics.Paint (Android conventions: ascent() negative, sizes in px). */
 public class Paint {
@@ -36,7 +38,29 @@ public class Paint {
     public Typeface setTypeface(Typeface t) { typeface = t; return t; }
 
     Font font() { return typeface.font.deriveFont(textSize); }
-    public float measureText(String s) { return (float) font().getStringBounds(s, FRC).getWidth(); }
+    public float measureText(String s) { return text(null, s, 0, 0); }
+
+    /** Draws s from x on (g null = only measures) and returns its width, changing font where the typeface has no glyph. */
+    float text(Graphics2D g, String s, float x, float y) {
+        Font own = font();
+        if (own.canDisplayUpTo(s) < 0) return run(g, own, s, x, y);
+        // right to left: cut into runs, its words would come out in the wrong order
+        if (Bidi.requiresBidi(s.toCharArray(), 0, s.length())) return run(g, typeface.fontFor(s).deriveFont(textSize), s, x, y);
+        float w = 0;
+        for (int i = 0, n; i < s.length(); i = n) {
+            Font f = typeface.fontFor(s.codePointAt(i));
+            n = i;
+            while (n < s.length() && typeface.fontFor(s.codePointAt(n)) == f) n += Character.charCount(s.codePointAt(n));
+            w += run(g, f.deriveFont(textSize), s.substring(i, n), x + w, y);
+        }
+        return w;
+    }
+
+    private static float run(Graphics2D g, Font f, String s, float x, float y) {
+        if (g != null) { g.setFont(f); g.drawString(s, x, y); }
+        return (float) f.getStringBounds(s, FRC).getWidth();
+    }
+
     public float measureText(String s, int start, int end) { return measureText(s.substring(start, end)); }
     private LineMetrics lm() { return font().getLineMetrics("Hg", FRC); }
     public float ascent() { return -lm().getAscent(); }

@@ -1,6 +1,7 @@
 package app.classic;
 
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.view.View;
 
 import java.awt.Graphics2D;
@@ -332,6 +333,7 @@ public class NavCrawl {
         unplayable(t);
         timers(t);
         sources();
+        glyphs();
         longTitle(t);
         MovieChecks.screens(t);
         try { longLists(t); longTracks(t); accents(t); marquee(t); controls(t); toastPlace(t); searchHold(t); } finally { ClassicView.runClockForPreview(); }
@@ -2094,6 +2096,29 @@ public class NavCrawl {
         turn(+1, run, fast);
         check(pb.positionMs() == run * five, "and turning it fast does not speed up the scrub that follows");
         v.holdMenu();
+    }
+
+    /** The emulator draws the letters Segoe UI lacks from another font: two of them used to be the same empty box. */
+    static void glyphs() {
+        String[][] scripts = { {java.awt.Font.SANS_SERIF, "日", "本"}, {"Malgun Gothic", "한", "글"} };
+        for (String[] s : scripts) {
+            if (new java.awt.Font(s[0], 0, 12).canDisplayUpTo(s[1] + s[2]) >= 0) System.out.println("no font for " + s[0] + " letters on this PC: not checked");
+            else check(!java.util.Arrays.equals(ink(s[1]), ink(s[2])), "two letters of another script are not the same box (" + s[0] + ")");
+        }
+        Paint p = new Paint();
+        p.setTextSize(20);
+        float parts = p.measureText("Live ") + p.measureText("日本") + p.measureText(" 2026");
+        check(Math.abs(p.measureText("Live 日本 2026") - parts) < 1, "a title in two fonts is as wide as its parts");
+    }
+
+    private static int[] ink(String s) {
+        BufferedImage b = new BufferedImage(40, 40, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = b.createGraphics();
+        Paint p = new Paint();
+        p.setTextSize(24);
+        new Canvas(g, 40, 40).drawText(s, 4, 30, p);
+        g.dispose();
+        return b.getRGB(0, 0, 40, 40, null, 0, 40);
     }
 
     /** A long artist name in the title bar uses the whole bar, up to the play mark, and never touches it. */

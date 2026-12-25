@@ -175,6 +175,8 @@ wheel.addEventListener('pointercancel', () => { drag = null; menuCancel(); });
 let wheelAcc = 0;
 document.addEventListener('wheel', e => {
   e.preventDefault();
+  // a mouse wheel sends one large delta per notch: one row, as one click of the player's wheel. A touchpad sends many small ones.
+  if (Math.abs(e.deltaY) >= 50) { wheelAcc = 0; send(e.deltaY > 0 ? 'down' : 'up'); return; }
   wheelAcc += e.deltaY;
   while (wheelAcc >= 40) { send('down'); wheelAcc -= 40; }
   while (wheelAcc <= -40) { send('up'); wheelAcc += 40; }

@@ -93,7 +93,6 @@ public class Canvas {
 
     public void drawText(String s, float x, float y, Paint p) {
         g.setColor(new java.awt.Color(p.color, true));
-        g.setFont(p.font());
-        g.drawString(s, x, y);
+        p.text(g, s, x, y);
     }
 }

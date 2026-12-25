@@ -137,6 +137,11 @@ The app still reports version 0.1.
   `-Shots` takes a trailing backslash too.
 - Starting `emulator.ps1` on a port that is already in use stops with one line that names the port, before anything
   is deleted. It used to empty the folders of the emulator that was running there, then end in a Java error.
+- One notch of a mouse wheel moves one row in the emulator; it used to move two or three. A touchpad scrolls as before.
+  *Checked by running the page's wheel code outside a browser; not tried with a mouse in one.*
+- The emulator and the pictures draw Japanese, Chinese, Korean and emoji titles instead of boxes, with fonts of the PC.
+  This says nothing about which letters the Y1's own fonts have.
+- The README has the commands that start the emulator on macOS or Linux. Tried in Git Bash on Windows only.
 - When the app crashes in the emulator, the page says so with the cause and the line of code, until a button works
   again. It used to say nothing, or that the server had stopped. A crash in one of the app's timers is shown too,
   and now makes `crawl.ps1` fail. Tried in a browser on 24 Dec, with a crash put in on purpose.

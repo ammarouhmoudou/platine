@@ -94,6 +94,16 @@ With no MP3s it shows the demo library, which is silent. Movies come from the fo
 folder, or from `.\emulator.ps1 -Movies <folder>`, and play in the page as far as the browser can decode them,
 which says nothing about the Y1.
 
+On macOS or Linux, with a JDK 17 on the `PATH`, the same emulator starts without PowerShell. **Not tried on either yet**, only
+the same commands in Git Bash on Windows:
+
+```sh
+mkdir -p .emulator
+find src preview -name '*.java' ! -name MainActivity.java ! -name 'Media*.java' ! -name 'Android*.java' > .emulator/sources.txt
+javac -encoding UTF-8 -d .emulator/classes @.emulator/sources.txt
+java -cp .emulator/classes app.classic.EmulatorMain . 8794 ~/Music    # the folder with your MP3s
+```
+
 ```powershell
 .\preview.ps1       # renders every screen in both looks to design\preview\
 .\crawl.ps1         # presses every row of every menu in both looks (NavCrawl); exit code 0 = nothing broke
