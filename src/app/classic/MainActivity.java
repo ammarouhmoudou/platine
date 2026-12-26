@@ -304,7 +304,7 @@ public class MainActivity extends Activity implements Host {
                 return true;                       // a home screen never exits on Back
             case KeyEvent.KEYCODE_VOLUME_UP:       // a headset remote: the same volume as the wheel, so the level
             case KeyEvent.KEYCODE_VOLUME_DOWN:     // shown and the one set again at the next song follow it
-                view.playback().volumeBy(keyCode == KeyEvent.KEYCODE_VOLUME_UP ? +1 : -1);
+                view.volumeKey(keyCode == KeyEvent.KEYCODE_VOLUME_UP ? +1 : -1);
                 return true;
         }
         if (isMediaKey(keyCode)) {

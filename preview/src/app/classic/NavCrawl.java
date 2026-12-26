@@ -2245,8 +2245,27 @@ public class NavCrawl {
         shot("Screen Lock after Menu held");
         v.back(); draw();
         check(v.top() == lock, "Menu does not open Screen Lock");
+
+        // the keys of a headset or a remote are buttons too: the song that plays goes on, at the same volume
+        Playback pb = v.playback();
+        int song = pb.index(), loud = pb.volumePercent();
+        v.stop(); draw();
+        check(pb.playing(), "Stop does nothing under Screen Lock");
+        v.volumeKey(+1); v.volumeKey(-1); v.volumeKey(-1); draw();
+        check(pb.volumePercent() == loud, "nor do the volume keys");
+        v.playPause(); v.next(); draw();
+        check(pb.playing() && pb.index() == song && v.top() == lock, "nor Play and Next");
         v.hold(); draw();
         check(v.top() != lock && v.depth() == 2, "holding the centre still unlocks");
+        v.volumeKey(-1); draw();
+        check(pb.volumePercent() == loud - Playback.VOLUME_STEP, "unlocked, the volume keys work again");
+        v.volumeKey(+1); draw();
+        check(pb.volumePercent() == loud, "both ways");
+        v.stop(); draw();
+        check(!pb.playing() && pb.hasSong(), "and Stop pauses the song");
+        v.stop(); draw();
+        check(!pb.playing(), "a second Stop does not start it again");
+        v.playPause(); draw();
         v.holdMenu(); draw();
         check(home(main), "Menu held after unlocking goes to the main menu");
 

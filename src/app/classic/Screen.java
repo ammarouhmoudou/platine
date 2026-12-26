@@ -41,6 +41,10 @@ abstract class Screen {
     boolean next() { return false; }
     boolean previous() { return false; }
 
+    /** The Stop and volume keys of a headset or a remote: the same answer. d = -1 or +1. */
+    boolean stopKey() { return false; }
+    boolean volumeKey(int d) { return false; }
+
     /** Became / stopped being the top screen. */
     void onShow() { }
     void onHide() { }

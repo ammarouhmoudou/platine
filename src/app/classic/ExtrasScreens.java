@@ -174,6 +174,8 @@ final class ScreenLockScreen extends Screen {
     boolean playPause() { return ignored(); }
     boolean next() { return ignored(); }
     boolean previous() { return ignored(); }
+    boolean stopKey() { return ignored(); }
+    boolean volumeKey(int d) { return ignored(); }
 
     void hold() { if (v.top() == this) v.pop(); }
 

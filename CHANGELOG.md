@@ -82,6 +82,11 @@ The app still reports version 0.1.
   only changes on the Y1 (new music copied over, the scanner finishing), so this has not been seen on a player;
   in the emulator the state is reached by the crawler only.*
 
+- **Screen Lock also ignores Stop and the volume keys** of a headset or a remote. They still paused the music and
+  changed its level, while Play, Next and Previous were ignored. Unlocked, they work from every screen, and they now
+  bring the backlight back, as the other buttons do.
+  *The crawler checks this on the shared code; the keys themselves only exist on the Y1's side, which is compiled, not run.*
+
 - **No demo albums while the player starts.** A home screen starts before the storage is mounted, and an index that
   could not be opened yet counted as "no music", so the demo library could show first. "Reading your music…" now
   stays up and the index is asked again every 3 seconds, and as soon as the storage is mounted, for 2 minutes at

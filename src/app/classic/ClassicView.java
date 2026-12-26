@@ -538,8 +538,19 @@ public class ClassicView extends View {
 
     /** The Stop key of a remote: pauses what plays, and never starts anything. */
     void stop() {
-        if (film.isOpen()) { if (film.playing()) playPause(); }
-        else if (playback.playing()) playback.toggle();
+        if (!locked()) woke();
+        if (!stack.peek().stopKey()) {
+            if (film.isOpen()) { if (film.playing()) playPause(); }
+            else if (playback.playing()) playback.toggle();
+        }
+        changed();
+    }
+
+    /** The volume keys of a remote: the same volume as the wheel on Now Playing, from any screen. d = -1 or +1. */
+    void volumeKey(int d) {
+        if (!locked()) woke();
+        if (!stack.peek().volumeKey(d)) playback.volumeBy(d);
+        changed();
     }
 
     // ---- drawing ----
