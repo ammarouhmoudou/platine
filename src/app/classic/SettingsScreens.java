@@ -557,7 +557,7 @@ final class LegalScreen extends TextScreen {
         gap(12);
         para("Warranty: none. If it breaks, that is a skill issue.");
         gap(12);
-        para("All rights reserved. All aura retained.");
+        para("MIT License. All aura retained.");
         gap(12);
         note("Platine " + SettingsScreen.VERSION + " \u00b7 farming aura since 2026");
     }

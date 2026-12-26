@@ -112,6 +112,7 @@ The app still reports version 0.1.
 
 - **Long artist, album and genre names use the whole title bar.** They were cut at 320 pixels to make room for a clock
   that is gone; they now run up to the play mark or the battery.
+- **The Legal screen names the MIT License.** It said "All rights reserved", which the LICENSE file contradicts.
 - **Scrubbing speeds up in long tracks.** On Now Playing, centre then wheel still moves 5 seconds per slow click, and
   now a fast, steady turn doubles that step, up to the whole track in about 48 clicks (12.5 minutes a click in a
   ten-hour audiobook, which takes under 100 clicks with the run-up). A slow click or a change of direction is
