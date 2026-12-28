@@ -137,11 +137,21 @@ It signs with a debug key it creates on first run. `check.ps1 -Out <folder>` onl
 
 > **Untested on hardware so far.** Read all of this first.
 
-Stock Y1 firmware (3.0.x and 3.1.x) has ADB switched off, so you cannot install an app on an untouched player.
-You need a community firmware based on **3.1.x** that turns ADB on (for example Better-Y or InniClassic).
+Stock Y1 firmware has had ADB switched off [since the versions after 2.1.9][fw-302], so you cannot install an app on an
+untouched player. You need a community firmware based on **3.1.x** that takes `adb install`: [Better-Y][better-y] and
+[InniClassic][inniclassic] are both built on 3.1.2, and both describe updating their own app that way.
 
-> **Never downgrade.** Players made from about March 2026 onwards stop booting if you flash anything older than 3.0.7.
-> Do **not** use the old "ADB-2.1.9" image. Back up your music first.
+> **Never downgrade.** The [archive of the stock firmware][fw-302] warns that going back to 3.0.2 from a newer version,
+> such as 3.0.7, breaks the player. Take that as a rule for every older version: do **not** use the old "ADB-2.1.9" image.
+> Back up your music first.
+
+> **Check your wheel type.** Players that shipped with software older than 2.0.0 are "Type B". Firmware made for Type A,
+> [stock 3.1.2][fw-312] included, leaves their wheel dead. Better-Y has a separate file for Type B.
+
+[fw-302]: https://github.com/y1-community/y1-stock-rom/releases/tag/3.0.2
+[fw-312]: https://github.com/y1-community/y1-stock-rom/releases/tag/3.1.2
+[better-y]: https://github.com/Leska1337/better-Y#install
+[inniclassic]: https://github.com/FabianZettl/inniclassic
 
 Then:
 

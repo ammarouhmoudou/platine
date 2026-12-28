@@ -150,6 +150,9 @@ The app still reports version 0.1.
 - The emulator and the pictures draw Japanese, Chinese, Korean and emoji titles instead of boxes, with fonts of the PC.
   This says nothing about which letters the Y1's own fonts have.
 - The README has the commands that start the emulator on macOS or Linux. Tried in Git Bash on Windows only.
+- The README links the sources of its firmware warnings, and warns about "Type B" players, whose wheel stops working
+  with firmware made for Type A. The rule is now never to go back to an older version, whenever the player was made:
+  no public source was found for the date of March 2026 it gave before. *Read from the release notes, not tried on a Y1.*
 - When the app crashes in the emulator, the page says so with the cause and the line of code, until a button works
   again. It used to say nothing, or that the server had stopped. A crash in one of the app's timers is shown too,
   and now makes `crawl.ps1` fail. Tried in a browser on 24 Dec, with a crash put in on purpose.
