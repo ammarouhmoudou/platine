@@ -22,3 +22,6 @@ debug.keystore
 *.img
 *.bin
 rom.zip
+
+# pictures preview.ps1 renders; the ones the README shows are copied to docs/screenshots
+design/preview/
