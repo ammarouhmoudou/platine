@@ -136,6 +136,8 @@ The app still reports version 0.1.
 
 ### Tooling
 
+- GitHub is set up to run `check.ps1` and `crawl.ps1` on every pull request and on every push to `main`
+  (`.github/workflows/checks.yml`), with the demo library and no music folder.
 - The scripts find the JDK in `..\tools\jdk17`, then `JAVA_HOME`, then the `javac` on `PATH`, and the Android SDK
   in `..\tools\android-sdk`, then `ANDROID_HOME`, then `ANDROID_SDK_ROOT`. A missing tool stops the script with one
   line that says where it looked.

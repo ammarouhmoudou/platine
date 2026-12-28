@@ -1,0 +1,46 @@
+# Runs the two checks of the README on every pull request and on every push to main: check.ps1 compiles the code for
+# the Y1 and for the desktop, crawl.ps1 presses every row of every menu. Nothing here runs on a real Y1.
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: windows-latest        # the desktop stand-ins draw with Segoe UI
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell          # Windows PowerShell 5.1, the one the scripts are written with
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # The runner has many Android platforms, betas included, and the scripts take the newest one they find.
+      # This gives them an SDK folder with only version 34 in it, the one Platine is developed with.
+      - name: Use Android SDK 34
+        run: |
+          $sdk = "$env:RUNNER_TEMP\android-sdk-34"
+          foreach ($part in "platforms\android-34", "build-tools\34.0.0") {
+              if (-not (Test-Path "$env:ANDROID_HOME\$part")) { throw "$part is not on this runner" }
+              New-Item -ItemType Directory -Force (Split-Path "$sdk\$part") | Out-Null
+              New-Item -ItemType Junction -Path "$sdk\$part" -Target "$env:ANDROID_HOME\$part" | Out-Null
+          }
+          "ANDROID_HOME=$sdk" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compile for the Y1 and for the desktop
+        run: .\check.ps1 -Out "$env:RUNNER_TEMP\check"
+
+      - name: Press every row of every menu
+        run: .\crawl.ps1
