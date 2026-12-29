@@ -9,6 +9,8 @@ import android.content.SharedPreferences;
 import android.database.ContentObserver;
 import android.graphics.Bitmap;
 import android.media.AudioManager;
+import android.media.MediaScannerConnection;
+import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Environment;
@@ -23,7 +25,11 @@ import android.widget.FrameLayout;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The single Activity. It owns one full-screen View that draws the whole interface itself. Behind it, while a movie is
@@ -53,6 +59,7 @@ public class MainActivity extends Activity implements Host {
 
     private boolean scanning, scanAgain;     // one read of the media index at a time
     private String shown = "";               // fingerprint of the index the library on screen was read from ("" = demo)
+    private final Set<String> asked = new HashSet<String>();     // files the scanner was given, see askScanner()
     private volatile int artRun;             // counts libraries shown: covers still loading for an older one stop
     private volatile boolean gone;           // onDestroy has run
 
@@ -68,6 +75,7 @@ public class MainActivity extends Activity implements Host {
     private final BroadcastReceiver scanReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_MEDIA_EJECT.equals(i.getAction())) { view.film().park(); return; }
+            if (Intent.ACTION_MEDIA_MOUNTED.equals(i.getAction())) synchronized (asked) { asked.clear(); }    // files may have changed
             loadMusic();
             view.movies().refresh();                 // also when the music is the same as before
         }
@@ -147,7 +155,9 @@ public class MainActivity extends Activity implements Host {
                 final MediaLibrary found = same || emptied ? null : MediaLibrary.read(app);
                 if (found != null) found.library.bySource("");   // sorts and indexes here: the UI thread needs it at once
                 final boolean closed = now == null && storageExpected();
-                final boolean coming = closed || found == null && MediaLibrary.scannerRunning(app);
+                final boolean scanner = MediaLibrary.scannerRunning(app);
+                final boolean given = now != null && !scanner && askScanner(app);
+                final boolean coming = closed || found == null && (scanner || given);
                 runOnUiThread(new Runnable() {
                     public void run() {
                         scanning = false;
@@ -164,6 +174,35 @@ public class MainActivity extends Activity implements Host {
                 });
             }
         }, "music-scan").start();
+    }
+
+    /**
+     * The Y1's firmware never indexes the card by itself (see MusicFiles), so the scanner is given the files the index
+     * is missing. Each one it reads changes the index, which is then read again. A file is given once until the storage
+     * is mounted again: one the scanner cannot read would come back for ever. true = the scanner has work now.
+     */
+    private boolean askScanner(Context app) {
+        File[] storages = storages();
+        Map<String, Long> known = storages == null ? null : MediaLibrary.known(app);
+        if (known == null) return false;
+        List<String> ask = MusicFiles.changed(storages, known);
+        if (storages() == null) return false;                   // the cable went in meanwhile: what looks gone may not be
+        synchronized (asked) {
+            List<String> fresh = new ArrayList<String>();
+            for (String path : ask) if (asked.add(path)) fresh.add(path);
+            ask = fresh;
+        }
+        if (ask.isEmpty()) return false;
+        final AtomicInteger left = new AtomicInteger(ask.size());
+        MediaScannerConnection.scanFile(app, ask.toArray(new String[ask.size()]), null,
+                new MediaScannerConnection.OnScanCompletedListener() {
+            public void onScanCompleted(String path, Uri uri) {
+                if (left.decrementAndGet() > 0) return;
+                ui.removeCallbacks(rescan);                     // also when none of them could be read
+                ui.postDelayed(rescan, RESCAN_MS);
+            }
+        });
+        return true;
     }
 
     /** false when the storage says it will not come: no card, or one that cannot be mounted. Any other state can still change. */
@@ -253,13 +292,19 @@ public class MainActivity extends Activity implements Host {
     /** The movie folders of the storage, and of the card when the player has one besides it. */
     @Override
     public File[] movieFolders() {
+        File[] storages = storages();
+        return storages == null ? null : Movies.folders(storages);
+    }
+
+    /** The storage, and the card when the player has one besides it. null = not mounted. */
+    private static File[] storages() {
         String state = Environment.getExternalStorageState();
         if (!Environment.MEDIA_MOUNTED.equals(state) && !Environment.MEDIA_MOUNTED_READ_ONLY.equals(state)) return null;
         List<File> storages = new ArrayList<File>();
         storages.add(Environment.getExternalStorageDirectory());
         String more = System.getenv("SECONDARY_STORAGE");       // not on every player; several paths are split by ":"
         if (more != null) for (String path : more.split(":")) if (path.length() > 0) storages.add(new File(path));
-        return Movies.folders(storages.toArray(new File[storages.size()]));
+        return storages.toArray(new File[storages.size()]);
     }
 
     @Override

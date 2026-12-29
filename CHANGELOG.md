@@ -4,10 +4,11 @@ What changed in Platine, newest first. The README says what the launcher does an
 
 ## Unreleased (0.2)
 
-On `main`, not released yet. **Everything in this section is verified on a PC only**: compiled for both
+On `main`, not released yet. **Nearly everything in this section is verified on a PC only**: compiled for both
 targets, pressed row by row by the crawler on the desktop build, and looked at in Noir and Blanc. The crawler calls
 the shared code directly: it does not go through the emulator's browser page, and what is new on that page is marked
-below. None of it has run on a real Y1 yet, and the parts that depend on the player itself are marked below too.
+below. Platine first ran on a real Y1 on 28 Dec 2026 (menus, music index, home screen, restart); what was tried
+there says so, and the other parts that depend on the player itself are marked below too.
 The app still reports version 0.1.
 
 ### Added
@@ -112,8 +113,10 @@ The app still reports version 0.1.
 
 - **Long artist, album and genre names use the whole title bar.** They were cut at 320 pixels to make room for a clock
   that is gone; they now run up to the play mark or the battery.
-- **Platine no longer asks for permission to write to the storage.** Nothing in it writes there: it only reads music,
-  covers and movies. *Built, not installed on a Y1: that music and movies still open there is to be checked.*
+- **Platine finds the music on a real Y1.** The player's firmware never indexes the card by itself, so Platine looks for
+  the songs and gives them to Android's scanner, also when a file is new, changed or gone. It asks for the permission
+  to write to the storage again: it writes nothing there, but this firmware lets no app read the card without it.
+  *Run on a Y1 on 28 Dec: 93 songs found in about 10 seconds. A song taken off the card is not tried there yet.*
 - **The Legal screen names the MIT License.** It said "All rights reserved", which the LICENSE file contradicts.
 - **Scrubbing speeds up in long tracks.** On Now Playing, centre then wheel still moves 5 seconds per slow click, and
   now a fast, steady turn doubles that step, up to the whole track in about 48 clicks (12.5 minutes a click in a

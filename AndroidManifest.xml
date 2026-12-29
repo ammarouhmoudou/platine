@@ -9,6 +9,9 @@
     <uses-sdk android:minSdkVersion="17" android:targetSdkVersion="17" />
 
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <!-- Nothing is written there, but on the Y1 this is the one that lets an app read the card: its firmware mounts
+         the storage for the group media_rw only, and gives READ_EXTERNAL_STORAGE a group that does not exist. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application

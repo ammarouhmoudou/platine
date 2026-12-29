@@ -108,6 +108,24 @@ final class MediaLibrary {
         }
     }
 
+    /** Every audio file the index has, path -> size in bytes, for MusicFiles. null = the index cannot be read right now. */
+    static Map<String, Long> known(Context ctx) {
+        try {
+            Cursor c = ctx.getContentResolver().query(SONGS, new String[]{ MediaStore.Audio.Media.DATA,
+                    MediaStore.Audio.Media.SIZE }, null, null, null);
+            if (c == null) return null;
+            try {
+                Map<String, Long> files = new HashMap<String, Long>();
+                while (c.moveToNext()) if (c.getString(0) != null) files.put(c.getString(0), c.getLong(1));
+                return files;
+            } finally {
+                c.close();
+            }
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     /** The tags of everything on the player, without covers. null = nothing found, or the index cannot be read. */
     static MediaLibrary read(Context ctx) {
         try {

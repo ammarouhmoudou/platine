@@ -208,8 +208,9 @@ Verified on a PC:
   from the keyboard and the wheel;
 - the APK builds (about 130 KB).
 
-**Not verified on a real Y1 yet**: playback of music and movies through Android's MediaPlayer, the music index and covers, how long
-"Reading your music…" stays up while that index is read, the centre-button and Menu long presses, media buttons with
+Verified on a real Y1 since 28 Dec 2026: it installs, stays the home screen after a restart, finds the music and plays it.
+
+**Not verified on a real Y1 yet**: playback of movies, album covers, the centre-button and Menu long presses, media buttons with
 the screen off, picking up the last song after a restart, finding the movie folders, changing the audio track of a movie,
 how fast the real wheel has to turn before long lists and the scrub speed up, how smoothly a long title slides, how the TN
 screen renders the two looks, and how the player draws the app icon (the mark, built from flat shapes in `res/drawable/ic_launcher.xml`).
