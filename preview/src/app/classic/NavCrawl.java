@@ -1476,7 +1476,7 @@ public class NavCrawl {
         Screen main = v.top();
         List<Library.Song> all = v.lib().allSongs();
         Playback pb = v.playback();
-        check(v.th() == t && host.brightness == 100 && host.keepOn, "a fresh player: the saved look, full brightness, the screen kept on");
+        check(v.th() == t && host.brightness == 100 && !host.keepOn, "a fresh player: the saved look, full brightness, the screen may go off by itself");
 
         // the wheel's tick, with Clicker on (the default)
         int clicks = host.clicks;
@@ -1508,8 +1508,11 @@ public class NavCrawl {
         v.wheel(+1); v.back();
 
         press("Backlight");
+        check("30".equals(v.pref("backlight")), "a fresh player: the screen goes off after 30 seconds");
         v.wheel(+1); v.select(); draw();
-        check("10".equals(v.pref("backlight")) && !host.keepOn, "Backlight 10 Seconds: the screen is no longer kept on");
+        check("60".equals(v.pref("backlight")) && host.keepOn, "Backlight 60 Seconds: kept on until it dims, the system alone would wait 30");
+        v.wheel(-1); v.wheel(-1); v.select(); draw();
+        check("10".equals(v.pref("backlight")) && !host.keepOn, "Backlight 10 Seconds: the screen is not kept on");
         v.wheel(-1); v.select(); draw();
         check("always".equals(v.pref("backlight")) && host.keepOn, "Backlight Always On: the screen is kept on");
         v.back();

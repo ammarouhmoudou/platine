@@ -41,6 +41,7 @@ No frameworks, no Android widgets: every screen is drawn by hand on one canvas, 
 - **Music**: Album Flow (a sliding row of covers), Artists, Albums, Songs, Genres, Composers, Audiobooks,
   an On-The-Go playlist (hold the centre button on a song), Search with a letter strip.
 - **Now Playing**: wheel = volume, centre then wheel = scrub, play / pause / next / previous on the ring.
+  Hold play / pause to turn the screen off (the first time, Android asks to allow it).
   A slow click scrubs 5 seconds; a fast, steady turn speeds up in a long track, so an audiobook of ten hours
   is crossed in under 100 clicks.
 - **Picks up where you left off**: after a restart the same queue is there, on the same song, at the same place,

@@ -47,5 +47,17 @@
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
         </receiver>
+
+        <!-- Turns the screen off when Play / pause is held. Off until it is allowed once on the system's page. -->
+        <receiver
+            android:name=".ScreenOff"
+            android:label="@string/screen_off"
+            android:description="@string/screen_off_why"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/screen_off" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

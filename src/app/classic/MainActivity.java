@@ -56,6 +56,7 @@ public class MainActivity extends Activity implements Host {
     private AudioManager audio;
     private boolean longPressed;             // the centre press that is down has already acted as a hold
     private boolean menuHeld;                // the same for the Menu button
+    private boolean playHeld;                // and for Play / pause
 
     private boolean scanning, scanAgain;     // one read of the media index at a time
     private String shown = "";               // fingerprint of the index the library on screen was read from ("" = demo)
@@ -352,6 +353,11 @@ public class MainActivity extends Activity implements Host {
                 view.volumeKey(keyCode == KeyEvent.KEYCODE_VOLUME_UP ? +1 : -1);
                 return true;
         }
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+            // act on release: held, it turns the screen off and the music goes on as it was
+            if (event.getRepeatCount() == 0) { event.startTracking(); playHeld = false; }
+            return true;
+        }
         if (isMediaKey(keyCode)) {
             if (event.getRepeatCount() == 0) mediaKey(keyCode);
             return true;
@@ -411,6 +417,11 @@ public class MainActivity extends Activity implements Host {
             view.holdMenu();
             return true;
         }
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+            playHeld = true;
+            ScreenOff.now(this);
+            return true;
+        }
         return super.onKeyLongPress(keyCode, event);
     }
 
@@ -428,6 +439,11 @@ public class MainActivity extends Activity implements Host {
             // close the Activity, and a home screen never exits.
             if (!menuHeld && event.isTracking() && !event.isCanceled()) view.back();
             menuHeld = false;
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+            if (!playHeld && event.isTracking() && !event.isCanceled()) mediaKey(keyCode);
+            playHeld = false;
             return true;
         }
         // Handled on the way down. Left alone, the release would go on to the audio service (media keys) or bring

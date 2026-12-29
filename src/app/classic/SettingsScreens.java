@@ -46,7 +46,7 @@ final class SettingsScreen extends MenuScreen {
         add(Item.opens("Music Menu", () -> new ChecklistScreen(v, "Music Menu", "musicmenu.hidden", Menus.MUSIC, null)));
         add(Item.opens("Volume Limit", () -> new SliderScreen(v, "Volume Limit", "volumeLimit", 20, 100, 5,
                 "The wheel cannot raise the volume above this")).value(() -> v.intPref("volumeLimit", 100) + "%"));
-        add(choice(v, "Backlight", "backlight", null, BACKLIGHT, BACKLIGHT_V, "Dims after this long without a button"));
+        add(choice(v, "Backlight", "backlight", null, BACKLIGHT, BACKLIGHT_V, "Dims after this long, then goes off"));
         add(Item.opens("Brightness", () -> new SliderScreen(v, "Brightness", "brightness", 10, 100, 10,
                 "The screen follows as you turn the wheel")).value(() -> v.intPref("brightness", 100) + "%"));
         if (SHOW_UNWIRED_SOUND_ROWS) {

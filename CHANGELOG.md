@@ -113,6 +113,13 @@ The app still reports version 0.1.
 
 - **Long artist, album and genre names use the whole title bar.** They were cut at 320 pixels to make room for a clock
   that is gone; they now run up to the play mark or the battery.
+- **The screen turns off.** Backlight was Always On on a fresh player, so the screen never went off, and the Y1 has no
+  power key. It is now 30 Seconds, after which the player puts the screen out. Holding play / pause turns it off at
+  once: the first time, Android's own page asks to allow it. While that is allowed, Android refuses to uninstall
+  Platine: switch it off first in the system settings, Security.
+  The wheel alone does not reach the buttons of that page; `adb shell input keyevent 20` moves onto them, then the
+  wheel and the centre work. *Run on a Y1 on 28 Dec: off after 30 seconds, off at once when held, and the centre
+  button or Menu wakes it.*
 - **Platine finds the music on a real Y1.** The player's firmware never indexes the card by itself, so Platine looks for
   the songs and gives them to Android's scanner, also when a file is new, changed or gone. It asks for the permission
   to write to the storage again: it writes nothing there, but this firmware lets no app read the card without it.

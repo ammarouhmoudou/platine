@@ -36,7 +36,7 @@ public class ClassicView extends View {
     /** Settings and their values on a fresh player. Read with pref(key); every value is a string. */
     static final String[][] DEFAULTS = {
             {"theme", Theme.DEFAULT.name}, {"shuffle", "off"}, {"repeat", "off"}, {"volume", "60"}, {"volumeLimit", "100"},
-            {"clicker", "on"}, {"brightness", "100"}, {"backlight", "always"}, {"eq", "Off"},
+            {"clicker", "on"}, {"brightness", "100"}, {"backlight", "30"}, {"eq", "Off"},
             {"soundcheck", "off"}, {"mainmenu.hidden", ""}, {"musicmenu.hidden", ""}, {"radio.tuned", "1051"},
             {"radio.hidden", "982,1035,1039"},       // demo: three stations already hidden
             {"otg", ""}, {MoviePlayback.AUDIO, ""}, {MoviePlayback.SUBS, MoviePlayback.OFF} };
@@ -269,8 +269,16 @@ public class ClassicView extends View {
         if (host == null) return;
         dimmed = false;
         host.setBrightness(brightness());
-        host.setKeepScreenOn(watched || "always".equals(pref("backlight")));
+        keepOn();
         woke();
+    }
+
+    /**
+     * Without this the system puts the screen out by itself, on the Y1 after 30 seconds without a button. Backlight 60
+     * Seconds therefore holds it until it dims.
+     */
+    private void keepOn() {
+        host.setKeepScreenOn(watched || "always".equals(pref("backlight")) || intPref("backlight", 0) > 30 && !dimmed);
     }
 
     // Backlight 10 | 30 | 60: dim after that many seconds without a button; any button brings it back.
@@ -279,12 +287,13 @@ public class ClassicView extends View {
             if (host == null) return;
             dimmed = true;
             host.setBrightness(Math.min(DIM_PERCENT, brightness()));
+            keepOn();
         }
     };
 
     private void woke() {
         if (host == null) return;
-        if (dimmed) { dimmed = false; host.setBrightness(brightness()); }
+        if (dimmed) { dimmed = false; host.setBrightness(brightness()); keepOn(); }
         removeCallbacks(dim);
         int after = intPref("backlight", 0);         // "always" is not a number: never dims
         if (after > 0 && !film.playing()) postDelayed(dim, after * 1000L);
