@@ -57,6 +57,9 @@ The app still reports version 0.1.
   three times, then rests. Rows that fit, and rows that are not selected, do not move. *How smooth it is on the
   Y1's screen is not checked.*
 - **Controls page.** Settings > Controls says what every button does, pressed or held.
+- **A start screen for the player itself.** `design/start-screen` draws the mark for the pictures the Y1 shows before
+  Platine starts, and puts them into the two firmware files that hold them: the button first, then the ring draws itself.
+  It is not part of the APK, and no firmware file is in the repository. *On a real Y1 since 28 Dec, with Better-Y v1.2.1.*
 - **"Reading your music…"** While the player reads its music for the first time after starting, the music
   screens say so, instead of listing the demo albums or claiming that the player is empty. An empty player and a
   player that is still reading no longer look the same. *The reading itself only happens on the Y1 (the media
