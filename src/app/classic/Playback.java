@@ -261,6 +261,7 @@ final class Playback {
         if (active.isPlaying()) {
             active.pause();
         } else {
+            v.radio().leave();
             failed = false;                      // asked by hand: the file gets another try
             active.play();
             session.begin();
@@ -268,7 +269,7 @@ final class Playback {
         changed();
     }
 
-    /** A movie takes over: pauses as the button does, so that the place is saved, and frees the player. Play goes on from there. */
+    /** A movie or the radio takes over: pauses as the button does, so that the place is saved, and frees the player. Play goes on from there. */
     void rest() {
         if (!hasSong()) return;
         if (active.isPlaying()) toggle();
@@ -350,6 +351,7 @@ final class Playback {
     /** Hands the current song to its player. */
     private void open(boolean autoplay, int positionMs) {
         Library.Song s = current();
+        if (autoplay) v.radio().leave();
         afterFailed = failed;
         failed = false;
         Player p = s.source != null && real() != null ? real : silent;
@@ -386,6 +388,7 @@ final class Playback {
         silent.setVolume(f);
         if (real() != null) real.setVolume(f);
         v.film().applyVolume();
+        v.radio().applyVolume();
     }
 
     // ---- state ----

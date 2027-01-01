@@ -9,7 +9,7 @@
 
 <img alt="version 0.1" src="https://img.shields.io/badge/version-0.1-0d0d0d?style=flat-square&labelColor=f2efe8">
 <img alt="Android 4.2, API 17" src="https://img.shields.io/badge/android-4.2%20%C2%B7%20API%2017-0d0d0d?style=flat-square&labelColor=f2efe8">
-<img alt="APK about 130 KB" src="https://img.shields.io/badge/apk-~130%20KB-0d0d0d?style=flat-square&labelColor=f2efe8">
+<img alt="APK about 145 KB" src="https://img.shields.io/badge/apk-~145%20KB-0d0d0d?style=flat-square&labelColor=f2efe8">
 <img alt="no Gradle, no frameworks" src="https://img.shields.io/badge/build-no%20Gradle-0d0d0d?style=flat-square&labelColor=f2efe8">
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0d0d0d?style=flat-square&labelColor=f2efe8"></a>
 
@@ -26,7 +26,7 @@
 No frameworks, no Android widgets: every screen is drawn by hand on one canvas, in two looks.
 **Noir** (black) and **Blanc** (white) share every size and rule and differ only in four colours.
 
-> **Status: v0.1 released, 0.2 in progress on `main`** ([changelog](CHANGELOG.md)). Verified on a PC, not yet tested on a real Y1.
+> **Status: v0.1 released, 0.2 in progress on `main`** ([changelog](CHANGELOG.md)). Runs on a real Y1 since 28 Dec 2026; the radio and movies are not tried there yet.
 
 <div align="center">
 
@@ -57,7 +57,8 @@ No frameworks, no Android widgets: every screen is drawn by hand on one canvas, 
   wheel = scrub, next / previous = 30 seconds forward, 10 back. Hold the centre to choose the audio track and the
   subtitles (`.srt` files next to the movie: `Movie.srt`, `Movie.eng.srt`); the choice counts for the next movies too.
   A movie that does not open or stops moving is closed, with the reason. Not run on a Y1 yet.
-- **Radio**: tuner and a station list where you hide the stations you don't want (example data: see Status).
+- **Radio**: FM with the headphone cable as antenna: a tuner, a scan, and a station list where you hide the stations
+  you don't want. Not heard on a Y1 yet: see Status.
 - **Extras**: stopwatch, screen lock, and *Orbit*, a small original game played with the wheel.
 - **Settings**: Noir / Blanc, show or hide main-menu and music-menu rows, backlight, brightness, clicker, reset,
   and a Controls page that says what every button does, held or not.
@@ -207,7 +208,7 @@ Neither of these last two commands has been tried on a Y1 yet.
 Verified on a PC:
 - the emulator: real playback of music and of converted movies, subtitles, every menu row, both looks, Menu short and held
   from the keyboard and the wheel;
-- the APK builds (about 130 KB).
+- the APK builds (about 145 KB).
 
 Verified on a real Y1 since 28 Dec 2026: it installs, stays the home screen after a restart, finds the music and plays it.
 
@@ -218,7 +219,8 @@ screen renders the two looks, and how the player draws the app icon (the mark, b
 
 Not built: video playlists, photos, podcasts and notes, which show a polite, slightly judgemental empty screen. Subtitles
 stored inside a movie file are not shown.
-The radio uses example stations: driving the Y1's FM chip from an app is not done.
+The radio talks to the Y1's FM chip through the library in its firmware. That part is compiled, not yet tried on the player.
+Until the first scan it lists the stations of Paris, from memory; in the emulator it is a silent demo.
 
 ## History
 

@@ -147,6 +147,7 @@ public class EmulatorMain {
         public void clearPrefs() { prefs.clear(); savePrefs(); }
         public Player player() { return player; }
         public VideoPlayer video() { return video; }
+        public Tuner tuner() { return null; }
         public void setBrightness(int percent) { brightness = Math.max(0, Math.min(100, percent)); }
         public void setKeepScreenOn(boolean on) { }          // the page is always lit; the dim itself comes through setBrightness
         public void click() { clicks++; }

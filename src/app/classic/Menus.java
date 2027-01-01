@@ -20,9 +20,8 @@ final class Menus {
     static Screen radio(ClassicView v) { return new RadioMenu(v); }
 
     /**
-     * Radio. "Show All Stations" is there only while some are hidden (a hold on a Stations row hides one for good,
-     * and three are hidden from the start), so the menu is rebuilt each time it comes back on top.
-     * The footer says once what Tuner and Stations cannot say on their own screens: the stations are a demo.
+     * Radio. "Show All Stations" is there only while some are hidden (a hold on a Stations row hides one for good),
+     * so the menu is rebuilt each time it comes back on top. Without a tuner the footer says that all of it is a demo.
      */
     private static final class RadioMenu extends MenuScreen {
         RadioMenu(ClassicView v) {
@@ -51,7 +50,8 @@ final class Menus {
 
         void draw(Canvas c) {
             super.draw(c);
-            footer(c, "Demo stations: no tuner yet", null);
+            if (!v.radio().real()) footer(c, "Demo stations: no tuner here", null);
+            else if (!v.radio().scanned()) footer(c, "Scan finds the stations where you are", null);
         }
     }
 
@@ -162,7 +162,7 @@ final class Menus {
                 t = ClassicView.ellipsize(song.artist, p, 216);
                 c.drawText(t, cx - p.measureText(t) / 2, ClassicView.mid(p, y0 + sz + 40, 19), p);
             } else if (item.equals("Radio")) {
-                String n = Radio.stationAt(v.radio().tuned());
+                String n = v.radio().stationAt(v.radio().tuned());
                 v.paneCard(c, "TUNED", Radio.freq(v.radio().tuned()), 64, n == null ? "" : n);
             } else if (item.equals("Settings")) {
                 v.paneCard(c, "THEME", th.name, 48, "Centre, then Theme");

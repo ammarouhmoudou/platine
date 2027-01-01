@@ -38,7 +38,7 @@ public class ClassicView extends View {
             {"theme", Theme.DEFAULT.name}, {"shuffle", "off"}, {"repeat", "off"}, {"volume", "60"}, {"volumeLimit", "100"},
             {"clicker", "on"}, {"brightness", "100"}, {"backlight", "30"}, {"eq", "Off"},
             {"soundcheck", "off"}, {"mainmenu.hidden", ""}, {"musicmenu.hidden", ""}, {"radio.tuned", "1051"},
-            {"radio.hidden", "982,1035,1039"},       // demo: three stations already hidden
+            {"radio.hidden", ""}, {"radio.found", ""},
             {"otg", ""}, {MoviePlayback.AUDIO, ""}, {MoviePlayback.SUBS, MoviePlayback.OFF} };
 
     private float s = 1f;
@@ -111,6 +111,7 @@ public class ClassicView extends View {
 
     Host host() { return host; }
     Player hostPlayer() { return host == null ? null : host.player(); }
+    Tuner hostTuner() { return host == null ? null : host.tuner(); }
     VideoPlayer hostVideo() { return host == null ? null : host.video(); }
 
     void setBattery(float level) { battery = Math.max(0f, Math.min(1f, level)); invalidate(); }
@@ -173,6 +174,7 @@ public class ClassicView extends View {
     /** Stops timers and pauses audio. The emulator calls it before it builds a fresh view ("reboot"). */
     void release() {
         film.close();                                // first: it may still ask for a redraw or a timer
+        radio.leave();
         removeCallbacks(ticker);
         removeCallbacks(endBoot);
         removeCallbacks(clearToast);
@@ -380,8 +382,17 @@ public class ClassicView extends View {
         changed();
     }
 
-    /** What plays, or would: the movie when one is open, else the music. */
-    boolean sounding() { return film.isOpen() ? film.playing() : playback.playing(); }
+    /** The radio stopped or started by itself, or the headphones came or went. */
+    void radioChanged() { changed(); }
+
+    /** What plays, or would: the movie when one is open, then the radio, else the music. */
+    boolean sounding() { return film.isOpen() ? film.playing() : radio.active() ? radio.on() : playback.playing(); }
+
+    /**
+     * The transport buttons belong to the radio: while it plays, and paused too, until something else is played.
+     * On Now Playing a paused radio leaves them to the song that is on the screen.
+     */
+    private boolean radioKeys() { return radio.on() || radio.active() && !(stack.peek() instanceof NowPlayingScreen); }
 
     /** The list of movies, or what is known about them, is another one now. */
     void moviesChanged() {
@@ -523,6 +534,7 @@ public class ClassicView extends View {
         if (!locked()) woke();
         Screen cur = stack.peek();
         if (cur.playPause() || film.isOpen()) { changed(); return; }
+        if (radioKeys()) { radio.toggle(); changed(); return; }
         if (playback.hasSong()) {
             playback.toggle();
         } else if (!(cur instanceof BootScreen) && !lib.allSongs().isEmpty()) {
@@ -535,13 +547,13 @@ public class ClassicView extends View {
 
     void next() {
         if (!locked()) woke();
-        if (!stack.peek().next() && !film.isOpen()) playback.next();
+        if (!stack.peek().next() && !film.isOpen()) { if (radioKeys()) radio.step(+1); else playback.next(); }
         changed();
     }
 
     void previous() {
         if (!locked()) woke();
-        if (!stack.peek().previous() && !film.isOpen()) playback.previous();
+        if (!stack.peek().previous() && !film.isOpen()) { if (radioKeys()) radio.step(-1); else playback.previous(); }
         changed();
     }
 
@@ -550,6 +562,7 @@ public class ClassicView extends View {
         if (!locked()) woke();
         if (!stack.peek().stopKey()) {
             if (film.isOpen()) { if (film.playing()) playPause(); }
+            else if (radio.on()) radio.toggle();
             else if (playback.playing()) playback.toggle();
         }
         changed();
@@ -614,8 +627,8 @@ public class ClassicView extends View {
 
         float left = bx;                                 // left edge of what sits on the right
 
-        // a song or a movie is loaded: play triangle, or two 3x10 bars when paused, left of the battery
-        if (transportMark && (film.isOpen() || playback.hasSong())) {
+        // a song or a movie is loaded, or the radio is in use: play triangle, or two 3x10 bars when paused, left of the battery
+        if (transportMark && (film.isOpen() || radio.active() || playback.hasSong())) {
             float mx = left - 8 - 9, my = h / 2 - 5;
             if (sounding()) {
                 Path tri = path();

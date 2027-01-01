@@ -332,6 +332,7 @@ public class NavCrawl {
         reading(t);
         unplayable(t);
         timers(t);
+        radio(t);
         sources();
         glyphs();
         longTitle(t);
@@ -345,6 +346,7 @@ public class NavCrawl {
         final WebPlayer player;
         final FakeVideo video = new FakeVideo(prefs);
         private final Player heard;                      // `player`, but rest() is written down among the orders to the movie player
+        FakeTuner tuner;                                 // null = no FM chip
         File[] movies = {};
         int writes, queueWrites;                         // of the saved session: its place, its queue
         PlayerHost(Library l) {
@@ -363,6 +365,7 @@ public class NavCrawl {
         public void clearPrefs() { prefs.clear(); }
         public Player player() { return heard; }
         public VideoPlayer video() { return video; }
+        public Tuner tuner() { return tuner; }
         public void setBrightness(int percent) { }
         public void setKeepScreenOn(boolean on) { }
         public void click() { }
@@ -564,7 +567,7 @@ public class NavCrawl {
                 "the scan sweeps the band, then its full count stays up");
         View.advance(1);
         draw();
-        check(v.top() instanceof StationsScreen && ((ListScreen) v.top()).count() == Radio.FREQ.length - v.radio().hiddenCount(),
+        check(v.top() instanceof StationsScreen && ((ListScreen) v.top()).count() == Radio.FREQ.length && v.radio().hiddenCount() == 0,
                 "the scan is over: Stations lists what there is");
         v.back(); draw();
         check(v.top() == radio, "and Menu goes back to Radio, not to the scan");
@@ -574,6 +577,134 @@ public class NavCrawl {
         v.back();
         View.advance(ScanScreen.SWEEP_MS + ScanScreen.REST_MS);
         check(v.top() == radio, "Menu during a scan cancels it: Stations does not open later");
+    }
+
+    /** The radio with a tuner behind it: what plays, who has the buttons, what a scan leaves. The chip itself is the Y1's. */
+    static void radio(Theme t) {
+        if (v != null) v.release();
+        Library.Album a = new Library.Album("Crawl", "Nav", "2026");
+        for (int i = 1; i <= 3; i++) a.add("Song " + i).source = "crawl/" + i + ".mp3";
+        List<Library.Album> albums = new ArrayList<Library.Album>();
+        albums.add(a);
+        Library l = Library.of(albums);
+        PlayerHost h = new PlayerHost(l);
+        FakeTuner fm = h.tuner = new FakeTuner();
+        v = new ClassicView(null);
+        v.setHost(h);
+        v.setTheme(t, false);
+        v.setLibrary(l);
+        v.onSizeChanged(ClassicView.REF_W, ClassicView.REF_H, 0, 0);
+        v.back();                                        // ends the boot screen
+        Playback pb = v.playback();
+        check(!fm.playing && fm.volume == 0.6f, "the radio is silent at start, and knows the volume");
+
+        pb.play(a.songs, 0);
+        h.sound();
+        press("Radio");
+        check(!hasRow("Show All Stations") && !fm.playing && pb.playing(), "the Radio menu starts nothing, and nothing is hidden on a fresh player");
+        press("Stations");
+        ListScreen list = (ListScreen) v.top();
+        list.sel = 0;
+        v.select(); draw();
+        check(v.top() instanceof TunerScreen && fm.playing && fm.at == 878 && !pb.playing(), "the centre on a station plays it, and the music stops");
+        v.settleForPreview(); snap("The radio plays");
+        v.wheel(+1);
+        check(fm.at == 879 && fm.playing, "the wheel tunes what is heard");
+        v.select(); draw();
+        v.settleForPreview(); snap("The radio: the wheel sets the volume");
+        v.wheel(+1);
+        check(fm.at == 879 && pb.volumePercent() == 65 && fm.volume == 0.65f, "after the centre, the wheel sets the radio's volume");
+        v.select();
+        v.wheel(-1);
+        check(fm.at == 878, "and after another press it tunes again");
+        v.next();
+        check(fm.at == 890, "Next goes to the next station");
+        v.previous(); v.previous();
+        check(fm.at == 1071, "Previous goes back, and round the end");
+
+        v.playPause();
+        check(!fm.playing && !pb.playing() && !v.sounding(), "Play stops the radio, and the music does not start");
+        v.playPause();
+        check(fm.playing && fm.at == 1071 && v.sounding(), "and starts it again on the same station");
+        v.holdMenu();
+        check(fm.playing, "it goes on in the main menu");
+        v.next();
+        check(fm.at == 878, "where Next is still the radio's");
+        v.playPause(); v.playPause();
+        check(fm.playing && !pb.playing(), "and so is Play");
+        v.stop();
+        check(!fm.playing, "the Stop key stops it");
+        v.stop();
+        check(!fm.playing && !pb.playing(), "and never starts it");
+
+        press("Now Playing");
+        v.playPause();
+        check(pb.playing() && !fm.playing && !v.radio().active(), "on Now Playing, Play is the song's");
+        h.sound();
+        v.holdMenu();
+        v.playPause();
+        check(!pb.playing() && !fm.playing, "from then on the buttons are the music's again");
+        press("Radio"); press("Tuner");
+        check(fm.playing, "opening the tuner starts the radio");
+        pb.play(a.songs, 1);
+        check(!fm.playing && pb.playing(), "a song that is picked stops the radio");
+        v.playPause();
+        fm.playing = false;                              // silenced for a moment by another app's sound
+        int stops = fm.stops;
+        pb.play(a.songs, 1);
+        check(fm.stops > stops, "a radio that is only silenced is stopped too, or it would come back over the song");
+        v.playPause();
+        check(fm.playing && !pb.playing(), "on the tuner, Play is the radio's");
+
+        v.settleForPreview();                            // not in the middle of the slide
+        int[] fine = body();
+        fm.cable = false; draw();
+        check(!java.util.Arrays.equals(fine, body()), "no headphones: the tuner says so");
+        v.settleForPreview(); snap("The radio without headphones");
+        fm.cable = true;
+        fm.fail(); v.radioChanged(); draw();
+        check(!java.util.Arrays.equals(fine, body()) && !v.sounding(), "a chip that does not start: the tuner says so");
+        v.settleForPreview(); snap("The radio did not start");
+        v.playPause();
+        check(fm.playing && !fm.failed, "and Play tries again");
+
+        // a scan: cancelled, impossible, empty, in Paris, somewhere else
+        v.back();
+        press("Scan");
+        v.settleForPreview(); snap("The scan listens");
+        Tuner.Found late = fm.asked;
+        v.back(); draw();
+        check(fm.stopScans == 1, "Menu stops the scan");
+        late.stations(new int[]{ 900 });
+        check(!v.radio().scanned() && !(v.top() instanceof StationsScreen), "and its late answer changes nothing");
+        press("Scan");
+        fm.asked.stations(null); draw();
+        check("The radio did not start".equals(v.toastForPreview()) && v.top() instanceof MenuScreen, "a scan that cannot be done says so");
+        press("Scan");
+        fm.asked.stations(new int[]{ }); draw();
+        check(!v.radio().scanned() && v.top() instanceof MenuScreen, "a scan that hears nothing leaves the list as it was");
+        press("Scan");
+        fm.asked.stations(new int[]{ 1051, 878, 878, 0, 5000, 933 }); draw();
+        check(v.top() instanceof StationsScreen && ((ListScreen) v.top()).count() == 3, "a scan ends on its stations: once each, inside the band");
+        v.settleForPreview(); snap("Stations after a scan");
+        check("878,933,1051".equals(h.prefs.get("radio.found")), "low to high, and saved");
+        check("FIP".equals(v.radio().stationAt(1051)) && v.radio().stationAt(933) == null, "with their names in Paris");
+        ((ListScreen) v.top()).sel = 1;
+        v.hold(); draw();
+        check(v.radio().hiddenCount() == 1 && v.radio().shown().size() == 2, "a station that was found can be hidden");
+        v.radio().tune(878);
+        v.next();
+        check(fm.at == 1051, "and Next passes over it");
+        v.back();
+        press("Scan");
+        fm.asked.stations(new int[]{ 878, 893, 921, 988, 1004 }); draw();
+        check(v.radio().stationAt(878) == null && v.radio().hiddenCount() == 0, "where most stations are others, none gets a Paris name");
+        v.radio().load();
+        check(v.radio().stations().length == 5, "and all of it is read back after a restart");
+        v.holdMenu();
+        check(fm.playing, "a scan leaves the radio on");
+        v.release();
+        check(!fm.playing, "and it is off when the view goes");
     }
 
     /** The boot mark spins, comes to rest and leaves by itself after BOOT_MS. */
@@ -1428,6 +1559,7 @@ public class NavCrawl {
         public Player player() { return null; }
         final FakeVideo video = new FakeVideo(prefs);
         public VideoPlayer video() { return video; }
+        public Tuner tuner() { return null; }
         public void setBrightness(int percent) { brightness = percent; }
         public void setKeepScreenOn(boolean on) { keepOn = on; }
         public void click() { clicks++; }

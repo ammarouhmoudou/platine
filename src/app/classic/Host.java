@@ -17,6 +17,9 @@ interface Host {
     /** What plays movies, or null when nothing here can. The host owns it, as it does the Player. */
     VideoPlayer video();
 
+    /** The FM receiver, or null when there is none here: the Radio screens are then a demo. The host owns it too. */
+    Tuner tuner();
+
     /** Device: window brightness; emulator: dim the screen in the page. */
     void setBrightness(int percent);
     void setKeepScreenOn(boolean on);

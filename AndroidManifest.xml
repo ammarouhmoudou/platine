@@ -13,6 +13,8 @@
          the storage for the group media_rw only, and gives READ_EXTERNAL_STORAGE a group that does not exist. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- MediaTek's own: puts the app in the group that may open the FM chip. Players without that chip ignore it. -->
+    <uses-permission android:name="android.permission.ACCESS_MTK_MMHW" />
 
     <application
         android:label="Platine"

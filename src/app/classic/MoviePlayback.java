@@ -140,6 +140,7 @@ final class MoviePlayback implements VideoPlayer.Listener {
         at = place(m);
         audio = Movies.track(m.info, v.pref(AUDIO));
         sub = Movies.subtitles(m.subs, v.pref(SUBS));
+        v.radio().leave();
         v.playback().rest();                     // first: memory and the decoder go to the movie
         start();
         readText();

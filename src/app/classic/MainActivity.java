@@ -54,6 +54,7 @@ public class MainActivity extends Activity implements Host {
     private SharedPreferences prefs, queuePrefs, videoPrefs;
     private AndroidPlayer player;
     private AndroidVideo video;
+    private AndroidTuner tuner;              // null = this player has no FM chip
     private AudioManager audio;
     private boolean longPressed;             // the centre press that is down has already acted as a hold
     private boolean menuHeld;                // the same for the Menu button
@@ -113,6 +114,12 @@ public class MainActivity extends Activity implements Host {
         audio.loadSoundEffects();                           // the wheel tick; they are not loaded when touch sounds are off
         player = new AndroidPlayer(this);
         view = new ClassicView(this);
+        if (AndroidTuner.present()) {
+            tuner = new AndroidTuner(this);
+            tuner.setOnChange(new Runnable() {              // the headphones, another app's sound, a chip that did not start
+                public void run() { view.radioChanged(); }
+            });
+        }
         FrameLayout root = new FrameLayout(this);
         root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         video = new AndroidVideo(this, root);               // adds nothing to it before the first movie
@@ -273,6 +280,8 @@ public class MainActivity extends Activity implements Host {
 
     /** The same for movies. */
     @Override public VideoPlayer video() { return video; }
+
+    @Override public Tuner tuner() { return tuner; }
 
     @Override
     public void setBrightness(int percent) {
@@ -485,6 +494,7 @@ public class MainActivity extends Activity implements Host {
         view.release();                            // stops the timers, pauses the queue and closes the movie
         player.release();                          // the host owns the players
         video.release();
+        if (tuner != null) tuner.release();
         super.onDestroy();
     }
 }

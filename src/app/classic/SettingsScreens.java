@@ -519,6 +519,11 @@ final class ControlsScreen extends TextScreen {
                 + "Turned fast in a long song, it speeds up. "
                 + "Centre again to leave, or wait " + NowPlayingScreen.SCRUB_MS / 1000 + " seconds.");
         gap(10);
+        head("Radio");
+        para("Wheel: tunes. Centre, then wheel: volume. Centre again to tune, or wait " + TunerScreen.VOLUME_MS / 1000 + " seconds.");
+        para("Next, Previous: the station after, the station before.");
+        para("These and Play stay with the radio until a song or a movie is played.");
+        gap(10);
         head("Movies");
         para("Wheel: volume.");
         para("Centre, then wheel: moves through the movie, as in Now Playing.");

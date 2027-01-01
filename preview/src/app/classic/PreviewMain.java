@@ -42,6 +42,7 @@ public class PreviewMain {
                 // the board's state: "Digital Love" (Discovery, 3 of 14) paused 31% in, no play / pause mark
                 Library.Album discovery = v.lib().albums.get(1);
                 v.playback().cue(discovery.songs, 2, 92380);
+                for (int f : new int[]{ 982, 1035, 1039 }) v.radio().hide(f);     // the board has three stations hidden
                 v.hideTransportForPreview();
                 v.stillForPreview();
                 v.onSizeChanged(W, H, 0, 0);
