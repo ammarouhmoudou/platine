@@ -26,7 +26,7 @@
 No frameworks, no Android widgets: every screen is drawn by hand on one canvas, in two looks.
 **Noir** (black) and **Blanc** (white) share every size and rule and differ only in four colours.
 
-> **Status: v0.1 released, 0.2 in progress on `main`** ([changelog](CHANGELOG.md)). Runs on a real Y1 since 28 Dec 2026; the radio and movies are not tried there yet.
+> **Status: v0.1 released, 0.2 in progress on `main`** ([changelog](CHANGELOG.md)). Runs on a real Y1 since 28 Dec 2026, the radio since 2 Jan 2027; movies are not tried there yet.
 
 <div align="center">
 
@@ -58,7 +58,7 @@ No frameworks, no Android widgets: every screen is drawn by hand on one canvas, 
   subtitles (`.srt` files next to the movie: `Movie.srt`, `Movie.eng.srt`); the choice counts for the next movies too.
   A movie that does not open or stops moving is closed, with the reason. Not run on a Y1 yet.
 - **Radio**: FM with the headphone cable as antenna: a tuner, a scan, and a station list where you hide the stations
-  you don't want. Not heard on a Y1 yet: see Status.
+  you don't want. The scan is not tried on a Y1 yet: see Status.
 - **Extras**: stopwatch, screen lock, and *Orbit*, a small original game played with the wheel.
 - **Settings**: Noir / Blanc, show or hide main-menu and music-menu rows, backlight, brightness, clicker, reset,
   and a Controls page that says what every button does, held or not.
@@ -211,6 +211,7 @@ Verified on a PC:
 - the APK builds (about 145 KB).
 
 Verified on a real Y1 since 28 Dec 2026: it installs, stays the home screen after a restart, finds the music and plays it.
+Since 2 Jan 2027 the radio too: sound in the headphones, and Previous from station to station.
 
 **Not verified on a real Y1 yet**: playback of movies, album covers, the centre-button and Menu long presses, media buttons with
 the screen off, picking up the last song after a restart, finding the movie folders, changing the audio track of a movie,
@@ -219,7 +220,8 @@ screen renders the two looks, and how the player draws the app icon (the mark, b
 
 Not built: video playlists, photos, podcasts and notes, which show a polite, slightly judgemental empty screen. Subtitles
 stored inside a movie file are not shown.
-The radio talks to the Y1's FM chip through the library in its firmware. That part is compiled, not yet tried on the player.
+The radio talks to the Y1's FM chip through the library in its firmware. Its scan, its volume and pulling the headphones
+out are not yet tried on the player.
 Until the first scan it lists the stations of Paris, from memory; in the emulator it is a silent demo.
 
 ## History

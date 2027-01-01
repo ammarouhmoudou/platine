@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- MediaTek's own: puts the app in the group that may open the FM chip. Players without that chip ignore it. -->
     <uses-permission android:name="android.permission.ACCESS_MTK_MMHW" />
+    <!-- The radio is silent without it: the switch that leads the FM sound to the headphones is refused. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <application
         android:label="Platine"

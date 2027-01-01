@@ -19,8 +19,8 @@ The app still reports version 0.1.
   through the band and puts what it heard in place of the Paris list. The headphones have to be in: their cable is the
   antenna. On a player without the chip, and in the emulator, the radio stays a silent demo and says so.
   *The crawler plays all of this against a stand-in. The part that talks to the chip (`AndroidTuner`) follows what the
-  player's own radio does: its calls and its permission were compared with the firmware's files on a PC. It is
-  compiled, not run on a Y1 yet: whether it is heard there is to be tried.*
+  player's own radio does. Heard on a Y1 on 2 Jan 2027, once the app also asked for `MODIFY_AUDIO_SETTINGS`: without it
+  the chip runs, but its sound is not led to the headphones. The scan is not tried there yet.*
 - **Videos lists the movies on the player.** Movies and Music Videos show what is in the folders `Movies`, `Videos`,
   `Films` or `Music Videos` (any case, up to four folders deep, 500 files at most), A-Z, with a title made from the
   file name (and the folder, where two have the same one) and the length. A movie that cannot be played is marked
