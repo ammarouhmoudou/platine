@@ -17,6 +17,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Process;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -186,8 +187,10 @@ public class MainActivity extends Activity implements Host {
         File[] storages = storages();
         Map<String, Long> known = storages == null ? null : MediaLibrary.known(app);
         if (known == null) return false;
-        List<String> ask = MusicFiles.changed(storages, known);
+        List<String> lost = new ArrayList<String>();
+        List<String> ask = MusicFiles.changed(storages, known, lost);
         if (storages() == null) return false;                   // the cable went in meanwhile: what looks gone may not be
+        for (String path : lost) Log.w("Classic", "music: listed, but cannot be opened by its name: " + path);
         synchronized (asked) {
             List<String> fresh = new ArrayList<String>();
             for (String path : ask) if (asked.add(path)) fresh.add(path);

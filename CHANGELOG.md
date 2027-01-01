@@ -127,6 +127,9 @@ The app still reports version 0.1.
   the songs and gives them to Android's scanner, also when a file is new, changed or gone. It asks for the permission
   to write to the storage again: it writes nothing there, but this firmware lets no app read the card without it.
   *Run on a Y1 on 28 Dec: 93 songs found in about 10 seconds. A song taken off the card is not tried there yet.*
+  One song of 94 was missing there, the one with an emoji in its file name. The likely reason is that this Android cannot
+  open a file by such a name. Platine now writes the songs it cannot open that way to the system log; to get one back,
+  rename the file. *The crawler checks it on a made-up file, the reason is not confirmed on a Y1.*
 - **The Legal screen names the MIT License.** It said "All rights reserved", which the LICENSE file contradicts.
 - **Scrubbing speeds up in long tracks.** On Now Playing, centre then wheel still moves 5 seconds per slow click, and
   now a fast, steady turn doubles that step, up to the whole track in about 48 clicks (12.5 minutes a click in a

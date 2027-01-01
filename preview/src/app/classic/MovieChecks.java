@@ -101,20 +101,30 @@ final class MovieChecks {
             write(new File(card, s), new byte[10]);
         File[] storages = { card, none, empty };
         Map<String, Long> index = new LinkedHashMap<String, Long>();
-        List<String> all = MusicFiles.changed(storages, index);
+        List<String> all = MusicFiles.changed(storages, index, null);
         check(all.size() == 4, "an empty index: the four songs are asked for, not covers, hidden files or theme sounds " + all);
         for (String path : all) index.put(path.replace("Music", "music"), 10L);
-        check(MusicFiles.changed(new File[]{ card }, index).isEmpty() || !new File(card, "music").exists(), "an index that has them all: nothing is asked, whatever the case of the names");
+        check(MusicFiles.changed(new File[]{ card }, index, null).isEmpty() || !new File(card, "music").exists(), "an index that has them all: nothing is asked, whatever the case of the names");
         index.clear();
         for (String path : all) index.put(path, 10L);
-        check(MusicFiles.changed(storages, index).isEmpty(), "the same index twice: nothing to do");
+        check(MusicFiles.changed(storages, index, null).isEmpty(), "the same index twice: nothing to do");
         write(new File(card, "Music/A/1.mp3"), new byte[11]);
         String gone = new File(card, "Music/A/3.mp3").getPath();
         index.put(gone, 10L);
         index.put(new File(empty, "4.mp3").getPath(), 10L);
         index.put(new File(none, "5.mp3").getPath(), 10L);
-        check(Arrays.asList(new File(card, "Music/A/1.mp3").getPath(), gone).equals(MusicFiles.changed(storages, index)),
+        check(Arrays.asList(new File(card, "Music/A/1.mp3").getPath(), gone).equals(MusicFiles.changed(storages, index, null)),
                 "a song with another size and one that is gone are asked for; a storage that shows nothing is left alone");
+
+        // a name the system lists but cannot find again, next to a good one
+        final File good = new File(card, "Loose.ogg"), ghost = new File(card, "ghost.mp3");
+        File odd = new File(card.getPath()) {
+            @Override public File[] listFiles() { return new File[]{ ghost, good }; }
+        };
+        List<String> lost = new ArrayList<String>();
+        index.clear();
+        check(MusicFiles.changed(new File[]{ odd }, index, lost).equals(Arrays.asList(good.getPath()))
+                && lost.equals(Arrays.asList(ghost.getPath())), "a song that cannot be opened by its name is told apart, and not asked for " + lost);
     }
 
     // ---- headers ----

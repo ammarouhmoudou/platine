@@ -29,8 +29,10 @@ final class MusicFiles {
      * The paths to ask the scanner for: songs the index does not have, or has with another size, then the ones it still
      * lists although their file is gone (asking for those takes them out). known = the index, path -> size in bytes.
      * A storage that cannot be read, or shows nothing at all, says nothing about the songs on it: they are left alone.
+     * lost, when given, receives the songs the folder lists but that are not there when asked for by that same name.
+     * That is what is expected of a name with an emoji in it on this Android; not confirmed on a Y1.
      */
-    static List<String> changed(File[] storages, Map<String, Long> known) {
+    static List<String> changed(File[] storages, Map<String, Long> known, List<String> lost) {
         Map<String, Long> had = new HashMap<String, Long>();
         for (Map.Entry<String, Long> e : known.entrySet()) had.put(low(e.getKey()), e.getValue());
         List<String> ask = new ArrayList<String>();
@@ -38,7 +40,7 @@ final class MusicFiles {
             File[] top = storage.listFiles();
             if (top == null || top.length == 0) continue;
             List<File> songs = new ArrayList<File>();
-            walk(storage, 0, songs);
+            walk(storage, 0, songs, lost);
             for (File f : songs) {
                 Long size = had.get(low(f.getPath()));
                 if (size == null || size.longValue() != f.length()) ask.add(f.getPath());
@@ -49,7 +51,7 @@ final class MusicFiles {
         return ask;
     }
 
-    private static void walk(File folder, int depth, List<File> songs) {
+    private static void walk(File folder, int depth, List<File> songs, List<String> lost) {
         File[] files = folder.listFiles();
         if (files == null) return;
         for (File f : files) if (f.getName().equalsIgnoreCase(".nomedia")) return;      // "no music here", as for Android
@@ -58,8 +60,10 @@ final class MusicFiles {
             if (songs.size() >= MAX_FILES) return;
             String name = low(f.getName());
             if (name.startsWith(".")) continue;
-            if (name.indexOf('.') > 0 && KINDS.contains(name.substring(name.lastIndexOf('.') + 1)) && f.isFile()) songs.add(f);
-            else if (depth < MAX_DEPTH && !(depth == 0 && SKIP.contains(name)) && f.isDirectory()) walk(f, depth + 1, songs);
+            boolean song = name.indexOf('.') > 0 && KINDS.contains(name.substring(name.lastIndexOf('.') + 1));
+            if (song && f.isFile()) songs.add(f);
+            else if (song && !f.exists()) { if (lost != null) lost.add(f.getPath()); }
+            else if (depth < MAX_DEPTH && !(depth == 0 && SKIP.contains(name)) && f.isDirectory()) walk(f, depth + 1, songs, lost);
         }
     }
 

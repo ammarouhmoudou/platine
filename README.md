@@ -136,7 +136,7 @@ It signs with a debug key it creates on first run. `check.ps1 -Out <folder>` onl
 
 ## Install on a Y1
 
-> **Untested on hardware so far.** Read all of this first.
+> **Done on one Y1 so far** (28 Dec 2026, with Better-Y v1.2.1). Read all of this first.
 
 Stock Y1 firmware has had ADB switched off [since the versions after 2.1.9][fw-302], so you cannot install an app on an
 untouched player. You need a community firmware based on **3.1.x** that takes `adb install`: [Better-Y][better-y] and
@@ -175,7 +175,7 @@ Platine has no Bluetooth or Wi-Fi screen yet. This should open Android's own set
 adb shell am start -a android.settings.SETTINGS
 ```
 
-Neither command has been tried on a Y1 yet, like the rest of this section.
+Neither of these last two commands has been tried on a Y1 yet.
 
 ## How it's made
 
