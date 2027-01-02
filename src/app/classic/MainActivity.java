@@ -50,6 +50,9 @@ public class MainActivity extends Activity implements Host {
     /** The Activity that is alive, for MediaButtons (keys pressed with the screen off). Main thread only. */
     static MainActivity live;
 
+    /** On screen right now, for Unplugged. false with the screen off too. Main thread only. */
+    static boolean front;
+
     private ClassicView view;
     private SharedPreferences prefs, queuePrefs, videoPrefs;
     private AndroidPlayer player;
@@ -467,6 +470,7 @@ public class MainActivity extends Activity implements Host {
     @Override
     protected void onResume() {
         super.onResume();
+        front = true;
         view.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LOW_PROFILE);
         readBattery(registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)));
         MediaButtons.claim(this, audio);           // another player may have taken the keys while we were away
@@ -477,6 +481,7 @@ public class MainActivity extends Activity implements Host {
 
     @Override
     protected void onPause() {
+        front = false;
         view.paused();                             // no redraws for a screen that is off
         unregisterReceiver(batteryReceiver);
         super.onPause();                           // music keeps playing with the screen off: nothing is paused here

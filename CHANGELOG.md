@@ -87,6 +87,9 @@ The app still reports version 0.1.
 
 ### Fixed
 
+- **Platine stays after the cable is pulled out.** The Y1's own app opens its menu at that moment, and the player has no
+  Home button to get back from it. Platine now comes to the front again about a second later, when it is the home
+  screen. Seen on a Y1 on 2 Jan 2027.
 - **Screen Lock stays locked when the music is read again.** A change in the player's music index used to send
   the player back to the main menu, unlocked, and during start-up it made the boot mark start its spin over.
   The lock and the boot mark now stay as they are, on top of the new main menu. Any other screen still goes back

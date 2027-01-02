@@ -52,6 +52,13 @@
             </intent-filter>
         </receiver>
 
+        <!-- The Y1's own app opens its menu when the cable is pulled out: this brings Platine back over it. -->
+        <receiver android:name=".Unplugged">
+            <intent-filter>
+                <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Turns the screen off when Play / pause is held. Off until it is allowed once on the system's page. -->
         <receiver
             android:name=".ScreenOff"
