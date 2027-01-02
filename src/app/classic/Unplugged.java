@@ -28,9 +28,10 @@ public final class Unplugged extends BroadcastReceiver {
         }
     }
 
-    private static void comeBack(Context app) {
+    /** Platine on top again, when it is the home screen. Also for CableIn. */
+    static void comeBack(Context app) {
         if (MainActivity.front || !isHome(app)) return;
-        Log.i("Classic", "unplugged: back to the front");
+        Log.i("Classic", "back to the front, over the Y1's own menu");
         app.startActivity(home().setClass(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 

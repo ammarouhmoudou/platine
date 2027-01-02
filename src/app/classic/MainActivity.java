@@ -145,6 +145,7 @@ public class MainActivity extends Activity implements Host {
             getContentResolver().registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, indexWatch);
         } catch (RuntimeException e) { /* then only the scanner's broadcast refreshes the lists */ }
         loadMusic();
+        CableIn.watch(this);                                // started with the cable already in
     }
 
     // ---- music: read off the UI thread. An index that cannot be read keeps what is shown; a player that never

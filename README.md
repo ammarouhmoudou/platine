@@ -101,7 +101,8 @@ the same commands in Git Bash on Windows:
 
 ```sh
 mkdir -p .emulator
-find src preview -name '*.java' ! -name MainActivity.java ! -name 'Media*.java' ! -name 'Android*.java' > .emulator/sources.txt
+find src preview -name '*.java' ! -name MainActivity.java ! -name 'Media*.java' ! -name 'Android*.java' \
+  ! -name ScreenOff.java ! -name Unplugged.java ! -name CableIn.java ! -name FMRadioNative.java > .emulator/sources.txt
 javac -encoding UTF-8 -d .emulator/classes @.emulator/sources.txt
 java -cp .emulator/classes app.classic.EmulatorMain . 8794 ~/Music    # the folder with your MP3s
 ```

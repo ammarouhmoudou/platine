@@ -76,6 +76,7 @@ final class MovieChecks {
             large(m);
         } finally { m.close(); }
         songs();
+        usbScreen();
         titles();
         finding();
         SubtitleChecks.files(new File(disk, "subtitles"));
@@ -125,6 +126,28 @@ final class MovieChecks {
         index.clear();
         check(MusicFiles.changed(new File[]{ odd }, index, lost).equals(Arrays.asList(good.getPath()))
                 && lost.equals(Arrays.asList(ghost.getPath())), "a song that cannot be opened by its name is told apart, and not asked for " + lost);
+    }
+
+    // ---- the USB storage screen, left for the Y1's own menu (UsbScreen) ----
+
+    private static void usbScreen() {
+        String y1 = "com.innioasis.y1", at = y1 + ".activity.", usb = at + "IppUsbActivity", menu = at + "MainActivity";
+        UsbScreen s = new UsbScreen();
+        check(!s.left(y1, menu, false) && !s.left(y1, menu, false), "the Y1's menu, opened by hand: it stays");
+        check(!s.left(y1, usb, false) && !s.left(y1, usb, false), "the USB screen stays as long as it is open");
+        check(s.left(y1, menu, false), "Menu on the USB screen: Platine comes back");
+        check(!s.left(y1, menu, false), "once, not again and again");
+        s.left(y1, usb, false);
+        check(!s.left(y1, menu, true) && s.left(y1, menu, false), "not while the computer has the storage, but as soon as it is given back");
+        s.left(y1, usb, false);
+        check(!s.left(y1, at + "IppSaverActivity", false) && !s.left(y1, usb, false) && s.left(y1, menu, false),
+                "the Y1's screen saver over the USB screen is not the way out");
+        s.left(y1, usb, false);
+        check(!s.left("android", "com.android.internal.app.ResolverActivity", false) && s.left(y1, menu, false),
+                "a question of the system over it changes nothing");
+        s.left(y1, usb, false);
+        check(!s.left("app.classic", "app.classic.MainActivity", false) && !s.left(y1, menu, false),
+                "already back in Platine: the Y1's menu opened later stays");
     }
 
     // ---- headers ----

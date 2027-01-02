@@ -105,7 +105,7 @@ function Get-MusicFolder([string] $typed, [string] $kind = "Music") {
 }
 
 $jdk        = Find-Jdk
-$deviceOnly = @("MainActivity.java", "MediaLibrary.java", "AndroidPlayer.java", "AndroidVideo.java", "MediaButtons.java", "ScreenOff.java", "Unplugged.java",
+$deviceOnly = @("MainActivity.java", "MediaLibrary.java", "AndroidPlayer.java", "AndroidVideo.java", "MediaButtons.java", "ScreenOff.java", "Unplugged.java", "CableIn.java",
                 "AndroidTuner.java", "FMRadioNative.java")
 
 $appSources     = @(Get-ChildItem (Join-Path $root "src") -Recurse -Filter *.java | Select-Object -ExpandProperty FullName)

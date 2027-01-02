@@ -18,6 +18,9 @@
     <!-- The radio is silent without it: the switch that leads the FM sound to the headphones is refused. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
+    <!-- To see that the USB storage screen was left for the Y1's own menu, and come back (CableIn). -->
+    <uses-permission android:name="android.permission.GET_TASKS" />
+
     <application
         android:label="Platine"
         android:icon="@drawable/ic_launcher"
@@ -56,6 +59,18 @@
         <receiver android:name=".Unplugged">
             <intent-filter>
                 <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The cable went in, or the storage was turned on or off over it: Platine comes back when the USB screen is left. -->
+        <receiver android:name=".CableIn">
+            <intent-filter>
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_SHARED" />
+                <action android:name="android.intent.action.MEDIA_MOUNTED" />
+                <data android:scheme="file" />
             </intent-filter>
         </receiver>
 

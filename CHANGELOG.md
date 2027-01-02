@@ -90,6 +90,13 @@ The app still reports version 0.1.
 - **Platine stays after the cable is pulled out.** The Y1's own app opens its menu at that moment, and the player has no
   Home button to get back from it. Platine now comes to the front again about a second later, when it is the home
   screen. Seen on a Y1 on 2 Jan 2027.
+- **Platine comes back from the USB storage screen with the cable still in.** In Better-Y that screen lies on top of the
+  Y1's own menu, so pressing Menu there left you in that menu. Platine now comes to the front within about a second,
+  when it is the home screen, and not while the computer has the storage. It asks for one more permission, `GET_TASKS`,
+  to see which screen is open, and looks only while the cable is in. *The crawler checks when it comes back; the rest
+  is compiled, not run on a Y1.*
+- **The README's commands for macOS and Linux compile again.** They had missed the files that only the player can use,
+  added since 28 Dec.
 - **Screen Lock stays locked when the music is read again.** A change in the player's music index used to send
   the player back to the main menu, unlocked, and during start-up it made the boot mark start its spin over.
   The lock and the boot mark now stay as they are, on top of the new main menu. Any other screen still goes back
